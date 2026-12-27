@@ -1,29 +1,28 @@
 # Adverse Drug Event Discovery
 
-Find adverse drug events and the drugs they follow in conversational text.
+This solution reads short texts about medicines, such as forum posts and call notes, and shows which drugs and adverse events are reported together more often than expected.
 
-## Start here
+## What it answers
 
-1. Look at the sample tables in `data/sample` (synthetic): `ade_events` holds conversational texts (`text_id`, `text`) with their ADE label, and `ade_classification`, `entities`, `assertions`, `relations` hold what the extraction jobs produce, each row with the `text_id` of its text. `graph_nodes` and `graph_edges` are the graph built from them.
-2. Read `entities`: every row is one ADE or DRUG mention with its confidence; `assertions` says whether each ADE mention is Present, Absent, Possible, Hypothetical, Conditional or Someone_else; `relations` links ADE-DRUG pairs (relation "1" when the text ties them together).
-3. Read `graph_nodes` and `graph_edges`: every edge is one fact — `Drug -> ADE` (`HAS_ADVERSE_EVENT`) for a linked pair, or `ADE -> status` (`ASSERTION`) for an assertion. Each fact names the text it came from and the text span.
-4. Ask an analysis question and run its job:
+Is a drug reported together with a side effect more often than the other drugs are? And did someone experience the event, or was it only feared, suspected or denied? The app lists each drug and event with its reporting odds ratio, shows the four counts behind it, and shows the texts with the drug and the event marked.
 
-| Question | Job |
-| --- | --- |
-| Which drugs and ADEs are mentioned most? | `most_common_entities` |
-| Which ADEs are mentioned most, leaving out those the text denies? | `asserted_ade_frequency` |
-| Which drug and ADE are talked about together? | `drug_ade_pairs` |
-| Which drug-ADE pairs are directly linked? | `linked_drug_ade_pairs` |
-| Does this text report an ADE? | `classify_ade` |
-| Show me the drugs and ADEs as a graph | `build_knowledge_graph` |
+## How the ratio is counted
 
-Named measures for the classifier, the assertion statuses and the graph's linked pairs live in `metrics/`.
+- One report is one text. A text counts when it ties a drug to an event of a kind you chose.
+- By default these are events the writer had and events another person had. Suspected, feared, asked about, conditional and denied events do not count until you choose them.
+- For a drug and an event, the reports are divided into four: with both, with the drug only, with the event only, and with neither. The reporting odds ratio is (both × neither) divided by (drug only × event only).
+- The 95 % interval is computed on the logarithm of the ratio. Where one of the four counts is 0, 0.5 is added to each.
+- A pair with fewer reports than the minimum, 3 by default, has no ratio.
+- The method is described in Rothman, Lanes and Sacks, Pharmacoepidemiology and Drug Safety 13 (2004), 519–523.
 
-## Notes
+## What it runs on
 
-- The sample data is synthetic; real conversations never enter this project.
-- The four extraction jobs need a text model behind `adverse_drug_event_discovery.text.interface`; a recorded stand-in exists for tests and demos. The graph and analysis jobs run without any model.
-- Co-occurrence is not causation, and no disproportionality statistics are included: `drug_ade_pairs` counts texts that mention a drug and an ADE together, `linked_drug_ade_pairs` counts linked pairs.
-- The predicted flags in `ade_classification` are invented to exercise the metrics.
-- Results are for research and pharmacovigilance analytics, not clinical decisions.
+It reads the texts, and the drugs and events taken from them beforehand, each with its place in the text. The sample texts are invented. The pairs that stand out in them were put there on purpose, so they say nothing about any medicine.
+
+## Limits
+
+- A drug and an event reported together is no proof that the drug caused the event.
+- A ratio from reports says nothing about how often an event happens among people who take a drug.
+- Names are compared as written, ignoring letter case and extra spaces. A brand name and its generic name are counted apart, as are two words for the same event.
+- The results depend on how well the drugs, events and kinds were read from the texts.
+- The results are for research and analysis, not for clinical decisions.

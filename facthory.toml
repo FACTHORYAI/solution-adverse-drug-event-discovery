@@ -1,118 +1,559 @@
+# Solution format 3. The format is specified in docs/solution-format.md of the repository
+# FACTHORYAI/solution-patient-cohort-engine.
 [solution]
 id = "com.facthory.adverse_drug_event_discovery"
 title = "Adverse Drug Event Discovery"
-version = "0.1.0"
-contract = "0-draft"
+title_de = "Unerwünschte Arzneimittelereignisse"
+version = "0.2.0"
+contract = "3"
+packs = ["healthcare"]
+schema = "adverse_drug_event_discovery"
 licence = "Apache-2.0"
 health_related = true
 
+[offer]
+question = "Which drugs and adverse events are reported together more often than expected, and was each event experienced or only mentioned?"
+data = "The app reads short texts, such as forum posts and call notes, and the drugs and events taken from each. The sample data is synthetic: no real person is in it."
+question_de = "Welche Arzneimittel und unerwünschten Ereignisse werden häufiger gemeinsam berichtet als erwartet, und wurde jedes Ereignis erlebt oder nur erwähnt?"
+data_de = "Die App liest kurze Texte, etwa Forenbeiträge und Anrufnotizen, und die daraus gewonnenen Arzneimittel und Ereignisse. Die Beispieldaten sind erfunden: Es kommt keine echte Person darin vor."
+
+[guide]
+instructions = "skills/adverse_drug_event_discovery.md"
+
 # Sample tables. All synthetic, generated for this repository (CC0-1.0); see data/README.md.
-[[dataset]]
-name = "ade_events"
-path = "data/sample/ade_events.parquet"
+# `required` is true when a query that reads the table cannot run without the column.
+# `stage`, `built_from` and `built_by` give each table's lineage: raw, extracted, curated.
+
+[[table]]
+name = "reports"
+sample = "data/sample/reports.parquet"
 synthetic = true
 licence = "CC0-1.0"
+stage = "raw"
+columns = [
+  { name = "text_id", type = "VARCHAR", required = true },
+  { name = "text", type = "VARCHAR", required = true },
+]
 
-[[dataset]]
-name = "ade_classification"
-path = "data/sample/ade_classification.parquet"
+[[table]]
+name = "drug_mentions"
+sample = "data/sample/drug_mentions.parquet"
 synthetic = true
 licence = "CC0-1.0"
+stage = "extracted"
+built_from = ["reports"]
+columns = [
+  { name = "text_id", type = "VARCHAR", required = true },
+  { name = "drug", type = "VARCHAR", required = true },
+  { name = "start_offset", type = "INTEGER", required = true },
+  { name = "end_offset", type = "INTEGER", required = true },
+]
 
-[[dataset]]
-name = "entities"
-path = "data/sample/entities.parquet"
+[[table]]
+name = "event_mentions"
+sample = "data/sample/event_mentions.parquet"
 synthetic = true
 licence = "CC0-1.0"
+stage = "extracted"
+built_from = ["reports"]
+columns = [
+  { name = "text_id", type = "VARCHAR", required = true },
+  { name = "event", type = "VARCHAR", required = true },
+  { name = "assertion", type = "VARCHAR", required = true },
+  { name = "drug", type = "VARCHAR", required = true },
+  { name = "start_offset", type = "INTEGER", required = true },
+  { name = "end_offset", type = "INTEGER", required = true },
+]
 
-[[dataset]]
-name = "assertions"
-path = "data/sample/assertions.parquet"
-synthetic = true
-licence = "CC0-1.0"
-
-[[dataset]]
-name = "relations"
-path = "data/sample/relations.parquet"
-synthetic = true
-licence = "CC0-1.0"
-
-[[dataset]]
+[[table]]
 name = "graph_nodes"
-path = "data/sample/graph_nodes.parquet"
+sample = "data/sample/graph_nodes.parquet"
 synthetic = true
 licence = "CC0-1.0"
+stage = "curated"
+built_from = ["drug_mentions", "event_mentions"]
+built_by = "build_graph_nodes"
+columns = [
+  { name = "node_id", type = "VARCHAR", required = false },
+  { name = "node_type", type = "VARCHAR", required = false },
+  { name = "key", type = "VARCHAR", required = false },
+  { name = "label", type = "VARCHAR", required = false },
+  { name = "properties", type = "VARCHAR", required = false },
+]
 
-[[dataset]]
+[[table]]
 name = "graph_edges"
-path = "data/sample/graph_edges.parquet"
+sample = "data/sample/graph_edges.parquet"
 synthetic = true
 licence = "CC0-1.0"
+stage = "curated"
+built_from = ["event_mentions"]
+built_by = "build_graph_edges"
+columns = [
+  { name = "edge_id", type = "VARCHAR", required = false },
+  { name = "source_id", type = "VARCHAR", required = false },
+  { name = "target_id", type = "VARCHAR", required = false },
+  { name = "relationship", type = "VARCHAR", required = false },
+  { name = "value", type = "VARCHAR", required = false },
+  { name = "valid_from", type = "DATE", required = false },
+  { name = "valid_to", type = "DATE", required = false },
+  { name = "evidence_document_id", type = "VARCHAR", required = false },
+  { name = "evidence_start", type = "INTEGER", required = false },
+  { name = "evidence_end", type = "INTEGER", required = false },
+  { name = "confidence", type = "DOUBLE", required = false },
+  { name = "properties", type = "VARCHAR", required = false },
+]
 
-# The four extraction jobs take a TextModel as a third argument; Facthory provides
-# model access. The repository ships a recorded stand-in (text/recorded.py).
-[[job]]
-name = "classify_ade"
-entry = "adverse_drug_event_discovery.jobs.classify_ade:run"
-mode = "job"
-inputs = ["ade_events"]
-outputs = ["ade_classification", "rejected_classifications"]
+# Verified queries. The platform runs each SQL file as written and fills in the parameters.
+
+[[query]]
+name = "drug_event_pairs"
+title = "Drug-event pairs with their reporting odds ratio"
+title_de = "Arzneimittel-Ereignis-Paare mit ihrer Reporting Odds Ratio"
+sql = "src/adverse_drug_event_discovery/sql/drug_event_pairs.sql"
+reads = ["event_mentions"]
+answer = "pairs"
+ordered = true
+aggregated = true
+columns = [
+  { name = "pair", type = "VARCHAR" },
+  { name = "drug", type = "VARCHAR" },
+  { name = "event", type = "VARCHAR" },
+  { name = "reports", type = "BIGINT" },
+  { name = "drug_only", type = "BIGINT" },
+  { name = "event_only", type = "BIGINT" },
+  { name = "neither", type = "BIGINT" },
+  { name = "total", type = "BIGINT" },
+  { name = "ror", type = "DOUBLE" },
+  { name = "ror_low", type = "DOUBLE" },
+  { name = "ror_high", type = "DOUBLE" },
+  { name = "enough_reports", type = "BOOLEAN" },
+  { name = "above_expected", type = "BOOLEAN" },
+  { name = "half_added", type = "BOOLEAN" },
+]
+params = [
+  { name = "include_present", type = "boolean", default = true },
+  { name = "include_someone_else", type = "boolean", default = true },
+  { name = "include_possible", type = "boolean", default = false },
+  { name = "include_hypothetical", type = "boolean", default = false },
+  { name = "include_conditional", type = "boolean", default = false },
+  { name = "include_absent", type = "boolean", default = false },
+  { name = "drug", type = "text", default = "", max = 128 },
+  { name = "event", type = "text", default = "", max = 128 },
+  { name = "min_reports", type = "integer", default = 3, max = 1000000 },
+  { name = "only_above", type = "boolean", default = false },
+]
+
+[[query]]
+name = "mention_kinds"
+title = "Event mentions by assertion"
+title_de = "Nennungen von Ereignissen nach Aussageart"
+sql = "src/adverse_drug_event_discovery/sql/mention_kinds.sql"
+reads = ["event_mentions"]
+answer = "kinds"
+ordered = true
+aggregated = true
+columns = [
+  { name = "assertion", type = "VARCHAR" },
+  { name = "mentions", type = "BIGINT" },
+  { name = "texts", type = "BIGINT" },
+  { name = "counted", type = "BOOLEAN" },
+]
+params = [
+  { name = "include_present", type = "boolean", default = true },
+  { name = "include_someone_else", type = "boolean", default = true },
+  { name = "include_possible", type = "boolean", default = false },
+  { name = "include_hypothetical", type = "boolean", default = false },
+  { name = "include_conditional", type = "boolean", default = false },
+  { name = "include_absent", type = "boolean", default = false },
+  { name = "drug", type = "text", default = "", max = 128 },
+  { name = "event", type = "text", default = "", max = 128 },
+]
+
+[[query]]
+name = "mention_evidence"
+title = "Every event mention with its text"
+title_de = "Jede Nennung eines Ereignisses mit ihrem Text"
+sql = "src/adverse_drug_event_discovery/sql/mention_evidence.sql"
+reads = ["event_mentions", "reports"]
+answer = "mentions"
+ordered = true
+columns = [
+  { name = "assertion", type = "VARCHAR" },
+  { name = "text_id", type = "VARCHAR" },
+  { name = "start_offset", type = "INTEGER" },
+  { name = "end_offset", type = "INTEGER" },
+  { name = "label", type = "VARCHAR" },
+  { name = "text", type = "VARCHAR" },
+]
+params = [
+  { name = "drug", type = "text", default = "", max = 128 },
+  { name = "event", type = "text", default = "", max = 128 },
+]
+
+[[query]]
+name = "counted_reports"
+title = "The reports the 2x2 tables count"
+title_de = "Die Meldungen, die die Vierfeldertafeln zählen"
+sql = "src/adverse_drug_event_discovery/sql/counted_reports.sql"
+reads = ["event_mentions", "reports"]
+answer = "counted_reports"
+ordered = true
+columns = [
+  { name = "text_id", type = "VARCHAR" },
+  { name = "drugs", type = "VARCHAR[]" },
+  { name = "events", type = "VARCHAR[]" },
+  { name = "text", type = "VARCHAR" },
+]
+params = [
+  { name = "include_present", type = "boolean", default = true },
+  { name = "include_someone_else", type = "boolean", default = true },
+  { name = "include_possible", type = "boolean", default = false },
+  { name = "include_hypothetical", type = "boolean", default = false },
+  { name = "include_conditional", type = "boolean", default = false },
+  { name = "include_absent", type = "boolean", default = false },
+]
+
+[[query]]
+name = "build_graph_nodes"
+title = "Drug and event graph nodes"
+title_de = "Knoten des Graphen aus Arzneimitteln und Ereignissen"
+sql = "src/adverse_drug_event_discovery/sql/build_graph_nodes.sql"
+reads = ["drug_mentions", "event_mentions"]
+answer = "graph_nodes"
+ordered = true
+columns = [
+  { name = "node_id", type = "VARCHAR" },
+  { name = "node_type", type = "VARCHAR" },
+  { name = "key", type = "VARCHAR" },
+  { name = "label", type = "VARCHAR" },
+  { name = "properties", type = "VARCHAR" },
+]
+params = []
+
+[[query]]
+name = "build_graph_edges"
+title = "Drug and event graph edges with their place in the text"
+title_de = "Kanten des Graphen mit ihrer Stelle im Text"
+sql = "src/adverse_drug_event_discovery/sql/build_graph_edges.sql"
+reads = ["event_mentions"]
+answer = "graph_edges"
+ordered = true
+columns = [
+  { name = "edge_id", type = "VARCHAR" },
+  { name = "source_id", type = "VARCHAR" },
+  { name = "target_id", type = "VARCHAR" },
+  { name = "relationship", type = "VARCHAR" },
+  { name = "value", type = "VARCHAR" },
+  { name = "valid_from", type = "DATE" },
+  { name = "valid_to", type = "DATE" },
+  { name = "evidence_document_id", type = "VARCHAR" },
+  { name = "evidence_start", type = "INTEGER" },
+  { name = "evidence_end", type = "INTEGER" },
+  { name = "confidence", type = "DOUBLE" },
+  { name = "properties", type = "VARCHAR" },
+]
+params = []
+
+# The next two read `pairs`, a kept result that is no table: the analysis cases run them.
+
+[[query]]
+name = "pair_evidence"
+title = "The reports behind each pair, with the drug and event marked"
+title_de = "Die Meldungen zu jedem Paar, mit Arzneimittel und Ereignis markiert"
+sql = "src/adverse_drug_event_discovery/sql/pair_evidence.sql"
+reads = ["pairs", "event_mentions", "drug_mentions", "reports"]
+answer = "pair_evidence"
+ordered = true
+columns = [
+  { name = "pair", type = "VARCHAR" },
+  { name = "cell", type = "VARCHAR" },
+  { name = "text_id", type = "VARCHAR" },
+  { name = "start_offset", type = "INTEGER" },
+  { name = "end_offset", type = "INTEGER" },
+  { name = "label", type = "VARCHAR" },
+  { name = "kind", type = "VARCHAR" },
+  { name = "text", type = "VARCHAR" },
+]
+params = [
+  { name = "include_present", type = "boolean", default = true },
+  { name = "include_someone_else", type = "boolean", default = true },
+  { name = "include_possible", type = "boolean", default = false },
+  { name = "include_hypothetical", type = "boolean", default = false },
+  { name = "include_conditional", type = "boolean", default = false },
+  { name = "include_absent", type = "boolean", default = false },
+  { name = "max_reports", type = "integer", default = 10, max = 100 },
+]
+
+[[query]]
+name = "connections"
+title = "Drugs and events reported together more than expected"
+title_de = "Häufiger als erwartet gemeinsam berichtete Arzneimittel und Ereignisse"
+sql = "src/adverse_drug_event_discovery/sql/connections.sql"
+reads = ["pairs"]
+answer = "connections"
+ordered = true
+columns = [
+  { name = "source_id", type = "VARCHAR" },
+  { name = "source_label", type = "VARCHAR" },
+  { name = "source_type", type = "VARCHAR" },
+  { name = "target_id", type = "VARCHAR" },
+  { name = "target_label", type = "VARCHAR" },
+  { name = "target_type", type = "VARCHAR" },
+  { name = "relationship", type = "VARCHAR" },
+  { name = "reports", type = "BIGINT" },
+]
+params = []
+
+# The analysis: the tables the app needs. The steps run in order; each kept table can be read by
+# the steps after it. The criteria are the parameters of the question's query, drug_event_pairs.
+
+[[analysis]]
+name = "disproportionality"
+title = "Drugs and adverse events reported together"
+title_de = "Gemeinsam berichtete Arzneimittel und unerwünschte Ereignisse"
+question = "pairs"
+
+[[analysis.step]]
+query = "drug_event_pairs"
+keep = "pairs"
+stage = "result"
+
+[[analysis.step]]
+query = "pair_evidence"
+keep = "pair_evidence"
+stage = "result"
+
+[[analysis.step]]
+query = "mention_kinds"
+keep = "mention_kinds"
+stage = "result"
+
+[[analysis.step]]
+query = "mention_evidence"
+keep = "mention_evidence"
+stage = "result"
+
+[[analysis.step]]
+query = "connections"
+keep = "connections"
+stage = "result"
+
+[[analysis.step]]
+query = "counted_reports"
+keep = "counted_reports"
+stage = "result"
+
+# The app: what it shows, the spec of its blocks and which kept tables it reads. The platform
+# writes app/spec.json into an app page, each block in its section.
+
+[app]
+title = "Drugs and adverse events"
+title_de = "Arzneimittel und unerwünschte Ereignisse"
+analyses = ["disproportionality"]
+spec = "app/spec.json"
+
+[[app.table]]
+name = "pairs"
+result = "pairs"
+
+[[app.table]]
+name = "pair_evidence"
+result = "pair_evidence"
+
+[[app.table]]
+name = "mention_kinds"
+result = "mention_kinds"
+
+[[app.table]]
+name = "mention_evidence"
+result = "mention_evidence"
+
+[[app.table]]
+name = "connections"
+result = "connections"
+
+[[app.table]]
+name = "counted_reports"
+result = "counted_reports"
+
+[[app.section]]
+name = "criteria"
+title = "Criteria"
+title_de = "Kriterien"
+reads = []
+
+[[app.section]]
+name = "together"
+title = "Reported together"
+title_de = "Gemeinsam berichtet"
+reads = ["pairs"]
+
+[[app.section]]
+name = "behind"
+title = "Behind the pair you pick"
+title_de = "Zum gewählten Paar"
+reads = ["pairs", "pair_evidence"]
+
+[[app.section]]
+name = "kinds"
+title = "Experienced or only mentioned"
+title_de = "Erlebt oder nur erwähnt"
+reads = ["mention_kinds", "mention_evidence"]
+
+[[app.section]]
+name = "network"
+title = "Network"
+title_de = "Netzwerk"
+reads = ["connections"]
+
+[[app.section]]
+name = "reports"
+title = "Counted reports"
+title_de = "Gezählte Meldungen"
+reads = ["counted_reports"]
+
+# What the platform runs on the samples when a member accepts the offer.
+[story]
+page = "pages/overview.md"
+page_de = "pages/overview.de.md"
+
+[[story.step]]
+query = "drug_event_pairs"
+params = { only_above = true }
+keep = "above_expected"
+
+[[story.step]]
+query = "mention_kinds"
+keep = "kinds"
+
+[[story.chart]]
+title = "Reporting odds ratio of the pairs reported more often than expected"
+title_de = "Reporting Odds Ratio der häufiger als erwartet berichteten Paare"
+from = "above_expected"
+kind = "bar"
+x = "pair"
+y = "ror"
+
+[[story.chart]]
+title = "Event mentions by assertion"
+title_de = "Nennungen von Ereignissen nach Aussageart"
+from = "kinds"
+kind = "bar"
+x = "assertion"
+y = "mentions"
+
+# Cases: the sample tables in, an expected table out. The expected files are written by
+# tools/make_cases.py from independent Python logic, not by running the SQL.
+
+[[case]]
+name = "pairs_default"
+query = "drug_event_pairs"
+params = {}
+expected = "cases/pairs_default.parquet"
+
+[[case]]
+name = "pairs_suspected_and_feared"
+query = "drug_event_pairs"
+params = { include_possible = true, include_hypothetical = true, min_reports = 5 }
+expected = "cases/pairs_suspected_and_feared.parquet"
+
+[[case]]
+name = "pairs_above_for_one_drug"
+query = "drug_event_pairs"
+params = { drug = "Atorva", only_above = true }
+expected = "cases/pairs_above_for_one_drug.parquet"
+
+[[case]]
+name = "pairs_only_present"
+query = "drug_event_pairs"
+params = { include_someone_else = false, event = "rash", min_reports = 1 }
+expected = "cases/pairs_only_present.parquet"
+
+[[case]]
+name = "pairs_no_such_drug"
+query = "drug_event_pairs"
+params = { drug = "no such drug" }
+expected = "cases/pairs_no_such_drug.parquet"
+
+[[case]]
+name = "mention_kinds_all"
+query = "mention_kinds"
+params = {}
+expected = "cases/mention_kinds_all.parquet"
+
+[[case]]
+name = "mention_kinds_one_drug"
+query = "mention_kinds"
+params = { drug = "warfarin", include_possible = true }
+expected = "cases/mention_kinds_one_drug.parquet"
+
+[[case]]
+name = "mention_evidence_one_drug"
+query = "mention_evidence"
+params = { drug = "warfarin" }
+expected = "cases/mention_evidence_one_drug.parquet"
+
+[[case]]
+name = "counted_reports_default"
+query = "counted_reports"
+params = {}
+expected = "cases/counted_reports_default.parquet"
+
+[[case]]
+name = "graph_nodes_sample"
+query = "build_graph_nodes"
+params = {}
+expected = "cases/graph_nodes_sample.parquet"
+
+[[case]]
+name = "graph_edges_sample"
+query = "build_graph_edges"
+params = {}
+expected = "cases/graph_edges_sample.parquet"
+
+# Analysis cases: the steps run in order, and one expected table for every result step: the
+# default criteria, a narrower selection that also counts suspected events, and a drug filter that
+# matches nothing.
+
+[[case]]
+name = "analysis_default"
+analysis = "disproportionality"
+criteria = {}
+expected = { pairs = "cases/analysis_default_pairs.parquet", pair_evidence = "cases/analysis_default_pair_evidence.parquet", mention_kinds = "cases/analysis_default_mention_kinds.parquet", mention_evidence = "cases/analysis_default_mention_evidence.parquet", connections = "cases/analysis_default_connections.parquet", counted_reports = "cases/analysis_default_counted_reports.parquet" }
+
+[[case]]
+name = "analysis_suspected_one_drug"
+analysis = "disproportionality"
+criteria = { drug = "lisinopril", include_possible = true }
+expected = { pairs = "cases/analysis_suspected_one_drug_pairs.parquet", pair_evidence = "cases/analysis_suspected_one_drug_pair_evidence.parquet", mention_kinds = "cases/analysis_suspected_one_drug_mention_kinds.parquet", mention_evidence = "cases/analysis_suspected_one_drug_mention_evidence.parquet", connections = "cases/analysis_suspected_one_drug_connections.parquet", counted_reports = "cases/analysis_suspected_one_drug_counted_reports.parquet" }
+
+[[case]]
+name = "analysis_no_pairs"
+analysis = "disproportionality"
+criteria = { drug = "no such drug" }
+expected = { pairs = "cases/analysis_no_pairs_pairs.parquet", pair_evidence = "cases/analysis_no_pairs_pair_evidence.parquet", mention_kinds = "cases/analysis_no_pairs_mention_kinds.parquet", mention_evidence = "cases/analysis_no_pairs_mention_evidence.parquet", connections = "cases/analysis_no_pairs_connections.parquet", counted_reports = "cases/analysis_no_pairs_counted_reports.parquet" }
+
+# The Python jobs keep the repository working as a plain Python project. The extraction job takes
+# a TextModel as a third argument; the repository ships only a recorded stand-in (text/recorded.py).
 
 [[job]]
-name = "extract_entities"
-entry = "adverse_drug_event_discovery.jobs.extract_entities:run"
+name = "extract"
+entry = "adverse_drug_event_discovery.jobs.extract:run"
 mode = "job"
-inputs = ["ade_events"]
-outputs = ["entities", "rejected_entities"]
-
-[[job]]
-name = "extract_assertions"
-entry = "adverse_drug_event_discovery.jobs.extract_assertions:run"
-mode = "job"
-inputs = ["ade_events"]
-outputs = ["assertions", "rejected_assertions"]
-
-[[job]]
-name = "extract_relations"
-entry = "adverse_drug_event_discovery.jobs.extract_relations:run"
-mode = "job"
-inputs = ["ade_events"]
-outputs = ["relations", "rejected_relations"]
+inputs = ["reports"]
+outputs = ["drug_mentions", "event_mentions", "rejected_extractions"]
 
 [[job]]
 name = "build_knowledge_graph"
 entry = "adverse_drug_event_discovery.jobs.build_knowledge_graph:run"
 mode = "call"
-inputs = ["ade_events", "entities", "assertions", "relations"]
+inputs = ["drug_mentions", "event_mentions"]
 outputs = ["graph_nodes", "graph_edges"]
 
 [[job]]
-name = "most_common_entities"
-entry = "adverse_drug_event_discovery.jobs.most_common_entities:run"
+name = "drug_event_pairs"
+entry = "adverse_drug_event_discovery.jobs.drug_event_pairs:run"
 mode = "call"
-inputs = ["entities"]
-outputs = ["most_common"]
-
-[[job]]
-name = "asserted_ade_frequency"
-entry = "adverse_drug_event_discovery.jobs.asserted_ade_frequency:run"
-mode = "call"
-inputs = ["assertions"]
-outputs = ["asserted_ades"]
-
-[[job]]
-name = "drug_ade_pairs"
-entry = "adverse_drug_event_discovery.jobs.drug_ade_pairs:run"
-mode = "call"
-inputs = ["entities"]
-outputs = ["drug_ade_pairs"]
-
-[[job]]
-name = "linked_drug_ade_pairs"
-entry = "adverse_drug_event_discovery.jobs.linked_drug_ade_pairs:run"
-mode = "call"
-inputs = ["relations"]
-outputs = ["linked_pairs"]
-
-[skill]
-instructions = "skills/adverse_drug_event_discovery.md"
+inputs = ["event_mentions"]
+outputs = ["pairs"]

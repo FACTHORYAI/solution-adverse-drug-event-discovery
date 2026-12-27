@@ -7,104 +7,117 @@
 
 # Adverse Drug Event Discovery
 
-Find adverse drug events and the drugs they follow in conversational text, and analyse them as tables and charts in Facthory.
+Find which drugs and adverse events are reported together in short texts more often than expected, and whether each event was experienced or only mentioned.
 
 ![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue) ![Runs on Facthory](https://img.shields.io/badge/runs%20on-Facthory-1f6feb) ![Status: install coming](https://img.shields.io/badge/status-install%20coming-lightgrey)
 
 > **Install coming.** This is a Facthory solution: its data, analysis code, agent skill and starting pages load into a Facthory workspace as a ready project. Installing from this page is not available yet; this repository is being prepared for it.
 
-## What it does
+## What it answers
 
-Adverse Drug Event Discovery reads conversational texts, such as forum posts and support calls, and turns them into tables: which texts report an adverse drug event (ADE), which drugs and ADEs they mention, whether the ADE really happened, and which drug each ADE belongs to. It then builds a knowledge graph from those rows and ranks what is talked about.
+Which drugs and side effects are reported together more often than expected, and was each one experienced or only mentioned? For pharmacovigilance teams.
 
-1. **Classify.** `classify_ade` reads each text through a text model and says whether it reports an ADE: a harmful reaction a person connects with taking a drug.
-2. **Extract entities.** `extract_entities` returns the ADE and DRUG mentions in each text, with a confidence.
-3. **Judge assertions.** `extract_assertions` judges each ADE mention as Present, Absent, Possible, Hypothetical, Conditional or Someone_else, so "no rash at all", "I'm worried it might cause nausea" and "my mum gets nausea from metformin" are told apart from a rash the writer has.
-4. **Extract relations.** `extract_relations` returns the ADE-DRUG pairs: relation "1" when the text ties the ADE to the drug, "0" when it keeps them apart. Answers that fail validation go to `rejected_*` tables with the reason.
-5. **Build the graph.** One SQL job turns the extracted rows into two tables, `graph_nodes` and `graph_edges`: drug and ADE nodes, `Drug -HAS_ADVERSE_EVENT-> ADE` for every linked pair, and the assertion status of each ADE mention. Every edge records the text and the text span it came from.
-6. **Analyse.** Four SQL jobs rank the results:
-   - the most-mentioned drug and ADE names;
-   - the ADEs mentioned in the most texts, leaving out the ones the text denies;
-   - drug-ADE pairs by co-occurrence in the same text;
-   - drug-ADE pairs the relation extraction linked.
+A drug and a side effect reported together is no proof that the drug caused it. The results are for research and analysis, not for clinical decisions.
 
-The two pair jobs also scale each pair's count from 0 to 1 across the drugs of the same ADE (`normalized_count`).
+This is a solution in [solution format 3](https://github.com/FACTHORYAI/solution-patient-cohort-engine/blob/main/docs/solution-format.md): `facthory.toml` declares the sample tables, the verified queries with their parameters, the cases that prove them and the app, whose blocks are in `app/spec.json`.
 
-Steps 1 to 4 need a text model. Steps 5 and 6 are plain SQL on DuckDB and need none.
+## The app
 
-## How it works in Facthory
+In English and German:
 
-- Jobs read tables and write tables. They draw no screens and own no storage; querying, charting, joining with your own data, permissions and audit belong to the platform.
-- The knowledge graph is two tables, not a graph database. See "Graph tables" below. Any graph view can be drawn from them.
-- The agent skill in `skills/` and the starter page in `pages/` describe how to work with the tables and the jobs.
-- Sample data in this repository is synthetic. No real patient data and no real conversations.
+1. **Criteria.** Which kinds of event mention count, a drug or event name to look for, the fewest reports for a ratio, and whether to list only the pairs above expected.
+2. **Reported together.** Each drug and event with its number of reports, its reporting odds ratio and the 95 % interval, strongest first. A pair with too few reports says so.
+3. **Behind the pair you pick.** Its 2×2 table, and the texts of the reports with both, with the drug only and with the event only, each with the drug and event marked. All reports with both are shown; the other two only for pairs with a ratio, the first 10 each.
+4. **Experienced or only mentioned.** How the event mentions divide over the kinds, and the marked texts of the kind you choose.
+5. **Network.** The drugs and events reported together more often than expected.
+6. **Counted reports.** Every text the 2×2 tables count.
 
-## What the result could look like
+The app has not been drawn in Facthory yet: its spec and queries are checked against the platform's format reader and analytics engine, not on screen.
 
-![Mock-up of a Facthory report page titled "Adverse drug event signals", marked "Sample data": four figures (texts read, texts reporting an event, linked drug and event pairs, classifier accuracy), a table of the most linked drug and adverse event pairs with their text counts, a bar chart of the most mentioned adverse events, and a bar chart of how the text asserts each event.](docs/images/adverse-event-signals-mockup.png)
+## The reporting odds ratio
 
-A design illustration of a report built from this solution's tables, drawn from this repository's own sample data (300 invented texts). It is a mock-up: the page layout is a design, not a screenshot of a released feature, and the accuracy shown compares invented predictions with the labels.
+**One report is one text.** An event mention counts when its kind is one the criteria include. A drug counts in a report when the text ties a counted event to it; a drug the text only names does not. The reports are the texts with at least one such drug and event.
 
-## Jobs
+For a drug and an event, the reports are divided into a (both), b (the drug, not the event), c (the event, not the drug) and d (neither). Then
 
-| Job | What it does | Inputs | Outputs |
+```
+ROR = (a × d) / (b × c)
+95 % interval = exp( ln(ROR) ∓ 1.959964 × sqrt(1/a + 1/b + 1/c + 1/d) )
+```
+
+- **Zero cells.** When b, c or d is 0, 0.5 is added to all four cells before computing (the Haldane-Anscombe correction) and the result says so.
+- **Too few reports.** A pair with a below `min_reports` (default 3, the usual lower limit in screening; see Evans, Waller and Davis, *Pharmacoepidemiology and Drug Safety* 10, 2001, 483–486) has no ratio and no interval.
+- **Above expected** means the lower end of the interval is above 1.
+
+Method: Rothman KJ, Lanes S, Sacks ST. The reporting odds ratio and its advantages over the proportional reporting ratio. *Pharmacoepidemiology and Drug Safety* 2004; 13: 519–523. The ratios are not adjusted for age, sex, time or the number of pairs looked at.
+
+## The kinds of event mention
+
+| Kind | The text says | Counted by default | Criterion |
 | --- | --- | --- | --- |
-| `classify_ade` | Decides whether each conversational text reports an adverse drug event | `ade_events` | `ade_classification`, `rejected_classifications` |
-| `extract_entities` | Extracts the ADE and DRUG mentions with their confidence | `ade_events` | `entities`, `rejected_entities` |
-| `extract_assertions` | Judges whether each ADE mention is Present, Absent, Possible, Hypothetical, Conditional or Someone_else | `ade_events` | `assertions`, `rejected_assertions` |
-| `extract_relations` | Extracts the ADE-DRUG pairs that belong together (relation "1") or not ("0") | `ade_events` | `relations`, `rejected_relations` |
-| `build_knowledge_graph` | Builds the adverse-drug-event knowledge graph as node and edge tables | `ade_events`, `entities`, `assertions`, `relations` | `graph_nodes`, `graph_edges` |
-| `most_common_entities` | The most-mentioned drug and ADE names | `entities` | `most_common` |
-| `asserted_ade_frequency` | The ADEs mentioned in the most texts with an assertion other than Absent | `assertions` | `asserted_ades` |
-| `drug_ade_pairs` | Drug-ADE pairs by co-occurrence within the same text, scaled per ADE | `entities` | `drug_ade_pairs` |
-| `linked_drug_ade_pairs` | Drug-ADE pairs the relation extraction linked, scaled per ADE | `relations` | `linked_pairs` |
+| `present` | the writer has or had the event | yes | `include_present` |
+| `someone_else` | another person has or had it | yes | `include_someone_else` |
+| `possible` | it is suspected, or the drug is not certain to be the cause | no | `include_possible` |
+| `hypothetical` | it is feared, asked about or read about | no | `include_hypothetical` |
+| `conditional` | it would happen only under a condition | no | `include_conditional` |
+| `absent` | it did not happen | no | `include_absent` |
 
-The four extraction jobs take a `TextModel` (see `src/adverse_drug_event_discovery/text/interface.py`) as a third argument; Facthory provides model access, and every model answer is validated before it becomes a row. The table of texts and every table extracted from it have a `text_id` column that names the text; the graph's `evidence_document_id` holds the same value. Named measures for the classifier, the assertion statuses and the graph's linked pairs live in `metrics/`.
+A kind not in this list is never counted. Every query compares drug and event names the same way: lower-cased, trimmed, with runs of white space as one space.
 
-### Graph tables
+## Tables
 
-The graph follows the "graph tables, draft 0" shape that all Facthory solutions share.
+| Table | Stage | One row is |
+| --- | --- | --- |
+| `reports` | raw | a text: `text_id`, `text` |
+| `drug_mentions` | extracted | a place where a text names a drug |
+| `event_mentions` | extracted | an event mention with its kind (`assertion`) and one drug the text ties it to (empty when none) |
+| `graph_nodes`, `graph_edges` | curated | the graph of drugs and events, in the graph-table shape the solutions share |
 
-- `graph_nodes`: `node_id` (stable across runs, `<node_type>:<key>`), `node_type`, `key` (the natural key), `label`, `properties` (JSON text).
-- `graph_edges`: `edge_id` (stable hash of source, relationship, target or value, and evidence), `source_id`, `target_id` (null when the fact is a literal), `relationship`, `value` (the literal, else null), `valid_from` and `valid_to` (dates the fact held; `valid_to` is null when unknown), `evidence_document_id`, `evidence_start`, `evidence_end` (character offsets in that text; null when the text was not found), `confidence` (null when not scored), `properties`.
+`drug_mentions` and `event_mentions` come from **one extraction per text**: one model answer that follows [`extraction.schema.json`](src/adverse_drug_event_discovery/text/extraction.schema.json), with the instructions in [`extract.md`](src/adverse_drug_event_discovery/text/prompts/extract.md). The places in the text are found by search, as whole words ignoring letter case, not reported by the model. An answer that does not follow the schema is rejected whole, with the reason.
 
-Every node an edge names exists in `graph_nodes`, and a fact has either `target_id` or `value`, never both. In this repository the nodes are `Drug` and `ADE`, with the lower-cased, trimmed mention as key (`Drug:metformin`, `ADE:nausea`) and the mention as written as label. There are two kinds of fact:
+## Queries
 
-- `Drug -HAS_ADVERSE_EVENT-> ADE` for every relation row with relation "1", with the confidence of that row.
-- `ADE -ASSERTION-> <status>` for every assertion row: a literal edge with the status (Present, Absent, Possible, Hypothetical, Conditional or Someone_else) in `value` and the confidence of that row.
+| Query | Answers |
+| --- | --- |
+| `drug_event_pairs` | every drug-event pair with its 2×2 counts, ratio and interval |
+| `pair_evidence` | the texts behind each pair, with the drug and event marked |
+| `mention_kinds` | how the event mentions divide over the kinds |
+| `mention_evidence` | every event mention with its text and place |
+| `counted_reports` | the reports the 2×2 tables count |
+| `connections` | the lines of the network |
+| `build_graph_nodes`, `build_graph_edges` | the graph tables |
 
-A linked pair is what the text ties together, not a confirmed reaction: whether the ADE happened is in the assertion fact. To read one as the other, join the two facts on the ADE node and on `evidence_document_id`. A drug node and an ADE node are shared by all texts; the text in `evidence_document_id` (a `text_id` of `ade_events`) says which text a fact belongs to. The evidence span is the first occurrence of the ADE text in that text (`evidence_start` inclusive, `evidence_end` exclusive, 0-based). The texts carry no date, so `valid_from` and `valid_to` are always null.
+The SQL is in `src/adverse_drug_event_discovery/sql/`. Each file says what it counts.
+
+## Proof
+
+Every query has a case, or is run by an analysis case: the sample tables in, an expected table out. The expected tables are computed by `tools/make_cases.py` in plain Python from the sample rows, counting each 2×2 table report by report; it never runs the SQL. `tests/test_statistics.py` also holds ratios worked out by hand.
 
 ## Data
 
-The sample tables in `data/sample/` are synthetic and CC0-1.0: `ade_events`, `ade_classification`, `entities`, `assertions`, `relations`, `graph_nodes` and `graph_edges`. They hold 300 invented forum-style and support-call-style texts about 25 drugs and 30 side effects, 574 entity rows, 243 assertions, 262 relations, 55 graph nodes and 462 edges, made by `data/generate_sample.py`. See [data/README.md](data/README.md) for origin and licence per file. No real patient data and no real conversations.
+The sample tables in `data/sample/` are synthetic and CC0-1.0: 1,200 invented texts about 25 drugs. **The signals in them are made up**: pairs stand out because the generator puts them there. See [data/README.md](data/README.md). No real patient data, reports or conversations, and no medical dictionary or code system, is used.
 
 ## Run it locally
 
 ```
 uv sync
-uv run python -m adverse_drug_event_discovery most_common_entities --entity-type DRUG
-uv run python -m adverse_drug_event_discovery drug_ade_pairs --min-conversations 2
+uv run python -m adverse_drug_event_discovery drug_event_pairs --only-above
+uv run python -m adverse_drug_event_discovery drug_event_pairs --include-hypothetical --drug sertraline
 uv run python -m adverse_drug_event_discovery build_knowledge_graph
 uv run pytest
+uv run ruff check . && uv run ruff format --check .
 ```
 
-`uv run python -m adverse_drug_event_discovery --help` lists every job; each job has its own `--help`. The four extraction jobs additionally take `--model-answers <file>` with a recorded-answers JSON (see `tests/recorded_answers.json`), since they read texts through a model behind `text.interface`; the other jobs run without any model. Verified on the synthetic sample data only, not yet in a Facthory workspace.
+The results are written to `output/`. The extraction job additionally takes `--model-answers <file>` with recorded answers (`tests/recorded_answers.json` replays the sample), since it reads texts through a model behind `text.interface`.
 
 ## Open points
 
-- **No text model ships.** The four extraction jobs run through the `TextModel` interface. The only implementation is `text/recorded.py`, which replays recorded answers for the sample texts. A model must be plugged in behind `text/interface.py` before new texts can be processed.
-- **Evidence spans are found by text search**, not reported by the model: `evidence_start` and `evidence_end` mark the first occurrence of the ADE text in the text, and are null when it is not found (for example a word the model normalised). `valid_from` and `valid_to` are always null.
-- **No codes are resolved.** ADE names are not mapped to a vocabulary such as MedDRA, and drugs are not mapped to a drug vocabulary. A name is the text as written, lower-cased for the node key, so synonyms and brand and generic names of one drug are separate nodes.
-- **Co-occurrence is not causation, and no disproportionality statistics are included.** `drug_ade_pairs` counts the texts that mention a drug and an ADE together, `linked_drug_ade_pairs` the pairs the relation extraction links, and `normalized_count` only scales a count within its ADE. None of this is a signal score or a reporting ratio.
-- **`asserted_ade_frequency` leaves out only the Absent mentions.** Possible, Hypothetical, Conditional and Someone_else mentions count too.
-- **The pair jobs lower-case the drug but not the ADE text**, so "Rash" and "rash" count as two ADEs there, while the graph keys lower-case both. The sample writes every ADE in lower case, so the difference does not show in it.
-- **The predictions in `ade_classification` are invented** to exercise the metrics: they equal the label except for a fixed 6 percent of the texts. They are not the output of a model, and the accuracy and confusion matrix in `metrics/` say nothing about any classifier.
-- **The sample is invented.** It is generated from templates, so its texts are cleaner than real forum posts and calls, and it shows the shape of the tables, not realistic volumes or accuracy. The extracted rows are exact by construction, not model output.
-- **A query that reads `entities` twice** (`drug_ade_pairs` joins it with itself) counts it as one dataset in the analytics engine: to confirm against the engine; it has not been run against it.
-- **Installing into Facthory is not available yet.** The code is verified on the sample data on a laptop only.
+- **No text model ships.** `text/recorded.py`, which replays recorded answers, is the only implementation of `text/interface.py`. A member's own texts cannot be read in Facthory yet.
+- **No dictionary.** Synonyms, spellings, and brand and generic names of one drug are counted apart.
+- **The ratios are crude.** No adjustment, no correction for looking at many pairs, and no time dimension: the texts carry no date.
+- **The evidence tables grow with the data.** `pair_evidence` holds every report with both of each pair, and up to 10 each of the other two groups for pairs with a ratio. The platform's gate reads each result table of a case with at most 5,000 rows, which bounds the sample; on much larger data this table grows with the number of pairs.
 - **The Dockerfile has not been built or verified.**
-- **DuckDB 2.x only.** The code uses the DuckDB 2.0 Arrow API (`to_arrow_table`).
+- **Installing into Facthory is not available yet.**
 
 ## Not for clinical use
 
@@ -116,5 +129,5 @@ Bandpey GmbH (“Facthory”) does not dispense medical, diagnosis, or treatment
 
 ## Licence
 
-Apache-2.0. See [LICENSE](LICENSE). "Facthory" and the Facthory logo are trademarks of their owner and are not covered by that licence. This includes the logo shown in the image under `docs/images/`.
+Apache-2.0. See [LICENSE](LICENSE). "Facthory" and the Facthory logo are trademarks of their owner and are not covered by that licence.
 

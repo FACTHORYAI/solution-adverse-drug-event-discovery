@@ -1,62 +1,64 @@
 """Generate the synthetic sample: invented forum and support-call texts about drugs and side effects.
 
-Everything here is invented. No real person, conversation or record is used. The texts are put
-together from sentence templates and two small vocabularies (drugs and side effects); the rows an
-extraction model would return are written from the same templates, so they are exact. Run it
-from the repository root:
+Everything here is invented. No real person, conversation or record is used, and the pairs that
+come out as reported more often than expected are there because the weights below put them there;
+half of the mentions draw a side effect at random, as background.
+The texts are put together from sentence templates and two small vocabularies (drugs and side
+effects); the rows an extraction model would return are written from the same templates, so they
+are exact. Run it from the repository root:
 
     uv run python data/generate_sample.py
 
-It writes data/sample/*.parquet (ade_events, ade_classification, entities, assertions,
-relations, graph_nodes, graph_edges) and tests/recorded_answers.json. The same seed always gives
-the same files.
+It writes data/sample/*.parquet (reports, drug_mentions, event_mentions, graph_nodes,
+graph_edges) and tests/recorded_answers.json. The same seed always gives the same files.
 
-How the labels are set:
+The kinds of text, by what they say about the side effect (the assertion):
 
-- is_ade is true when the text reports a side effect that someone had: assertion Present,
-  Possible or Someone_else. It is false for Absent, Hypothetical and Conditional texts and for
-  texts that report no side effect at all (questions, dosing, praise).
-- An extracted relation is "1" when the text ties the side effect to the drug, whatever its
-  assertion status, and "0" for a pair the text denies or keeps apart (a second drug the text
-  says is not the cause, or an effect the text says did not happen).
-- ade_classification is the label with about 6 percent of the texts flipped, chosen with a fixed
-  seed. These predictions are invented so that accuracy and the confusion matrix mean something;
-  they are not the output of a model.
+- present: the writer has it.
+- someone_else: another person has it.
+- possible: the writer suspects it, or is not sure the drug is the cause.
+- hypothetical: feared, asked about or read about. Some of these name a side effect that no other
+  text reports for that drug (FEARED), so that counting them changes what the app shows.
+- conditional: it would happen only under a condition.
+- absent: the text says it did not happen.
+- no side effect at all: questions, dosing, praise.
 """
 
 from __future__ import annotations
 
 import json
 import random
+import re
 from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 
 from adverse_drug_event_discovery.jobs import REGISTRY, call_run
-from adverse_drug_event_discovery.schemas import (
-    ADE_CLASSIFICATION,
-    ADE_EVENTS,
-    ASSERTIONS,
-    ENTITIES,
-    RELATIONS,
-)
+from adverse_drug_event_discovery.schemas import DRUG_MENTIONS, EVENT_MENTIONS, REPORTS
 
-SEED = 20251115
-N_TEXTS = 300
-FLIPPED_SHARE = 0.06
+SEED = 20261227
+N_TEXTS = 1200
 REPO = Path(__file__).resolve().parent.parent
 
 # How many texts of each kind (they add up to N_TEXTS).
 MIX = {
-    "present": 95,
-    "absent": 30,
-    "possible": 25,
-    "hypothetical": 30,
-    "conditional": 15,
-    "someone_else": 30,
-    "no_ade": 75,
+    "present": 380,
+    "absent": 120,
+    "possible": 100,
+    "hypothetical": 120,
+    "conditional": 60,
+    "someone_else": 120,
+    "no_ade": 300,
 }
+
+# In this share of the mentions the side effect is any of the list, whatever the drug: background,
+# so that a side effect is not only reported with the drug it is weighted for.
+BACKGROUND_SHARE = 0.5
+
+# A side effect that people in the sample only fear or ask about for that drug, never report.
+FEARED = {"atorvastatin": "memory loss", "omeprazole": "broken bones", "sertraline": "hair loss"}
+FEARED_SHARE = 0.5  # of the hypothetical texts about one of these drugs
 
 # drug -> (weight, [(side effect, weight), ...]). The weights make some drugs and some
 # drug-side effect pairs much more common than others, so the pair analyses show a pattern.
@@ -114,6 +116,8 @@ PRESENT = [
     "Support call: caller reports {a} after starting {d}. Advised to contact the prescriber.",
     "Switched to {d} {when} and now I have {a}. Going back to my old tablets.",
     "My doctor put me on {d} and I have had {a} ever since.",
+    "{T} ever since I started {d}. Anyone else had this?",
+    "{D} gives me {a}, no doubt about it.",
 ]
 PRESENT_TWO_ADES = [
     "After starting {d} I developed {a1} and {a2}. Should I call my doctor?",
@@ -150,6 +154,7 @@ HYPOTHETICAL = [
     "The leaflet for {d} lists {t} as a side effect. I am about to start it and wondering what to expect.",
     "Starting {d} tomorrow. What if I get {a}? Should I take it with food?",
     "My pharmacist said {d} could cause {a} in some people.",
+    "{T} from {d}? That is what I am afraid of before my first dose.",
 ]
 CONDITIONAL = [
     "The pharmacist told me that if I take {d} on an empty stomach I will get {a}.",
@@ -203,86 +208,74 @@ def _drug(rng: random.Random, exclude: str = "") -> str:
 
 
 def _ade(rng: random.Random, drug: str, exclude: str = "") -> str:
+    if rng.random() < BACKGROUND_SHARE:
+        everything = sorted({ade for _, effects in DRUGS.values() for ade, _ in effects})
+        return rng.choice([ade for ade in everything if ade != exclude])
     options = [(ade, weight) for ade, weight in DRUGS[drug][1] if ade != exclude]
     return rng.choices([ade for ade, _ in options], weights=[w for _, w in options])[0]
-
-
-def _confidence(rng: random.Random) -> float:
-    return round(rng.uniform(0.84, 0.99), 2)
 
 
 def _phrase(ade: str) -> str:
     return ARTICLE.get(ade, "") + ade
 
 
-def _spec(
-    rng: random.Random,
-    text: str,
-    is_ade: bool,
-    drugs: list[str],
-    ades: list[str],
-    status: dict[str, str],
-    links: list[tuple[str, str, str]],
-) -> dict:
-    """One text with the rows an extraction model would return for it.
+def _capital(name: str) -> str:
+    return name[0].upper() + name[1:]
 
-    status maps each side effect to its assertion; links are (side effect, drug, relation).
+
+def _written(name: str, text: str) -> str:
+    """The name as the text writes it (a sentence may start with a capital letter)."""
+    return re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE).group(0)
+
+
+def _spec(
+    text: str,
+    drugs: list[str],
+    events: list[tuple[str, str, list[str]]],
+) -> dict:
+    """One text with the answer an extraction model would give for it.
+
+    events are (side effect, assertion, the drugs the text ties it to).
     """
-    mentions = [(drug, "DRUG") for drug in drugs] + [(ade, "ADE") for ade in ades]
-    for chunk, _ in mentions:
-        assert chunk in text, (chunk, text)
-    mentions.sort(key=lambda mention: text.index(mention[0]))
-    entities = [
-        {"chunk": chunk, "entity": entity, "confidence": _confidence(rng)}
-        for chunk, entity in mentions
-    ]
-    assertions = [
-        {"chunk": chunk, "assertion": status[chunk], "confidence": _confidence(rng)}
-        for chunk, entity in mentions
-        if entity == "ADE"
-    ]
-    relations = [
-        {
-            "relation": relation,
-            "entity1": "ADE",
-            "chunk1": ade,
-            "entity2": "DRUG",
-            "chunk2": drug,
-            "confidence": _confidence(rng),
-        }
-        for ade, drug, relation in links
-    ]
+    ordered = sorted(drugs, key=lambda name: text.lower().index(name.lower()))
     return {
         "text": text,
-        "is_ade": is_ade,
-        "entities": entities,
-        "assertions": assertions,
-        "relations": relations,
+        "answer": {
+            "drugs": [{"name": _written(name, text)} for name in ordered],
+            "events": [
+                {
+                    "name": _written(ade, text),
+                    "assertion": assertion,
+                    "drugs": [_written(name, text) for name in tied],
+                }
+                for ade, assertion, tied in events
+            ],
+        },
     }
 
 
-def _single(
-    rng: random.Random,
-    templates: list[str],
-    status: str,
-    is_ade: bool,
-    relation: str,
-    tails: bool = False,
-) -> dict:
-    """A text about one drug and one side effect with a given assertion."""
-    drug = _drug(rng)
-    ade = _ade(rng, drug)
-    text = rng.choice(templates).format(
+def _fill(rng: random.Random, template: str, drug: str, ade: str) -> str:
+    return template.format(
         d=drug,
+        D=_capital(drug),
         a=_phrase(ade),
         t=ade,
+        T=_capital(ade),
         when=rng.choice(WHEN),
         onset=rng.choice(ONSET),
         dur=rng.choice(DURATION),
     )
-    if tails:
-        text += rng.choice(TAILS)
-    return _spec(rng, text, is_ade, [drug], [ade], {ade: status}, [(ade, drug, relation)])
+
+
+def _single(rng: random.Random, templates: list[str], assertion: str) -> dict:
+    """A text about one drug and one side effect with a given assertion."""
+    drug = _drug(rng)
+    ade = _ade(rng, drug)
+    if assertion == "hypothetical" and drug in FEARED and rng.random() < FEARED_SHARE:
+        ade = FEARED[drug]
+    text = _fill(rng, rng.choice(templates), drug, ade) + rng.choice(TAILS)
+    tied = [] if assertion == "absent" else [drug]
+    return _spec(text, [drug], [(ade, assertion, tied)])
 
 
 def _present(rng: random.Random) -> dict:
@@ -292,29 +285,18 @@ def _present(rng: random.Random) -> dict:
         first = _ade(rng, drug)
         second = _ade(rng, drug, exclude=first)
         text = rng.choice(PRESENT_TWO_ADES).format(d=drug, a1=_phrase(first), a2=_phrase(second))
-        return _spec(
-            rng,
-            text,
-            True,
-            [drug],
-            [first, second],
-            {first: "Present", second: "Present"},
-            [(first, drug, "1"), (second, drug, "1")],
-        )
+        return _spec(text, [drug], [(first, "present", [drug]), (second, "present", [drug])])
     if roll < 0.28:  # two drugs, one side effect
         second = _drug(rng)
         first = _drug(rng, exclude=second)
         ade = _ade(rng, second)
         if rng.random() < 0.6:  # the text says which drug it is
-            text = rng.choice(PRESENT_TWO_DRUGS_ONE_CAUSE).format(
-                d1=first, d2=second, a=_phrase(ade), t=ade
-            )
-            links = [(ade, second, "1"), (ade, first, "0")]
+            template, tied = rng.choice(PRESENT_TWO_DRUGS_ONE_CAUSE), [second]
         else:  # the text cannot tell them apart
-            text = rng.choice(PRESENT_TWO_DRUGS_BOTH).format(d1=first, d2=second, a=_phrase(ade))
-            links = [(ade, first, "1"), (ade, second, "1")]
-        return _spec(rng, text, True, [first, second], [ade], {ade: "Present"}, links)
-    return _single(rng, PRESENT, "Present", True, "1", tails=True)
+            template, tied = rng.choice(PRESENT_TWO_DRUGS_BOTH), [first, second]
+        text = template.format(d1=first, d2=second, a=_phrase(ade), t=ade)
+        return _spec(text, [first, second], [(ade, "present", tied)])
+    return _single(rng, PRESENT, "present")
 
 
 def _absent(rng: random.Random) -> dict:
@@ -323,30 +305,22 @@ def _absent(rng: random.Random) -> dict:
         first = _ade(rng, drug)
         second = _ade(rng, drug, exclude=first)
         text = rng.choice(ABSENT_TWO_ADES).format(d=drug, t1=first, t2=second)
-        return _spec(
-            rng,
-            text,
-            False,
-            [drug],
-            [first, second],
-            {first: "Absent", second: "Absent"},
-            [(first, drug, "0"), (second, drug, "0")],
-        )
-    return _single(rng, ABSENT, "Absent", False, "0")
+        return _spec(text, [drug], [(first, "absent", []), (second, "absent", [])])
+    return _single(rng, ABSENT, "absent")
 
 
 def _no_ade(rng: random.Random, no_drug_texts: list[str]) -> dict:
     roll = rng.random()
-    if no_drug_texts and roll < 0.11:
-        return _spec(rng, no_drug_texts.pop(), False, [], [], {}, [])
+    if no_drug_texts and roll < 0.03:
+        return _spec(no_drug_texts.pop(), [], [])
     if roll < 0.25:
         second = _drug(rng)
         first = _drug(rng, exclude=second)
         text = rng.choice(NO_ADE_TWO_DRUGS).format(d1=first, d2=second)
-        return _spec(rng, text, False, [first, second], [], {}, [])
+        return _spec(text + rng.choice(TAILS), [first, second], [])
     drug = _drug(rng)
     text = rng.choice(NO_ADE_ONE_DRUG).format(d=drug, dur=rng.choice(DURATION))
-    return _spec(rng, text, False, [drug], [], {}, [])
+    return _spec(text + rng.choice(TAILS), [drug], [])
 
 
 def _make_text(rng: random.Random, kind: str, no_drug_texts: list[str]) -> dict:
@@ -355,25 +329,43 @@ def _make_text(rng: random.Random, kind: str, no_drug_texts: list[str]) -> dict:
     if kind == "absent":
         return _absent(rng)
     if kind == "possible":
-        return _single(rng, POSSIBLE, "Possible", True, "1", tails=True)
+        return _single(rng, POSSIBLE, "possible")
     if kind == "hypothetical":
-        return _single(rng, HYPOTHETICAL, "Hypothetical", False, "1")
+        return _single(rng, HYPOTHETICAL, "hypothetical")
     if kind == "conditional":
-        return _single(rng, CONDITIONAL, "Conditional", False, "1")
+        return _single(rng, CONDITIONAL, "conditional")
     if kind == "someone_else":
-        return _single(rng, SOMEONE_ELSE, "Someone_else", True, "1")
+        return _single(rng, SOMEONE_ELSE, "someone_else")
     return _no_ade(rng, no_drug_texts)
 
 
-def _check_task_names(answers: dict[str, dict[str, str]]) -> None:
-    """The recorded-answer keys must be the `task:` lines of the prompts."""
-    prompts = REPO / "src" / "adverse_drug_event_discovery" / "text" / "prompts"
-    tasks = set()
-    for path in prompts.glob("*.md"):
-        first_line = path.read_text(encoding="utf-8").splitlines()[0]
-        assert first_line.startswith("task:"), path
-        tasks.add(first_line.removeprefix("task:").strip())
-    assert tasks == set(answers), (tasks, set(answers))
+def _places(name: str, text: str) -> list[tuple[int, int]]:
+    return [m.span() for m in re.finditer(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE)]
+
+
+def _rows(text_id: str, spec: dict) -> tuple[list[dict], list[dict]]:
+    """The mention rows of one generated text: the sample tables."""
+    text, answer = spec["text"], spec["answer"]
+    drugs = [
+        {"text_id": text_id, "drug": drug["name"], "start_offset": start, "end_offset": end}
+        for drug in answer["drugs"]
+        for start, end in _places(drug["name"], text)
+    ]
+    events = []
+    for event in answer["events"]:
+        start, end = _places(event["name"], text)[0]
+        for drug in event["drugs"] or [None]:
+            events.append(
+                {
+                    "text_id": text_id,
+                    "event": event["name"],
+                    "assertion": event["assertion"],
+                    "drug": drug,
+                    "start_offset": start,
+                    "end_offset": end,
+                }
+            )
+    return drugs, events
 
 
 def generate() -> dict:
@@ -383,61 +375,37 @@ def generate() -> dict:
     rng.shuffle(kinds)
     no_drug_texts = list(NO_ADE_NO_DRUG)
     rng.shuffle(no_drug_texts)
-    specs: list[dict] = []
-    seen: set[str] = set()
-    for kind in kinds:
-        for _attempt in range(100):
+
+    reports, drug_mentions, event_mentions = [], [], []
+    answers: dict[str, str] = {}
+    for index, kind in enumerate(kinds):
+        for _attempt in range(200):
             spec = _make_text(rng, kind, no_drug_texts)
-            if spec["text"] not in seen:
+            if spec["text"] not in answers:
                 break
         else:
             message = f"Could not make a new {kind} text"
             raise RuntimeError(message)
-        seen.add(spec["text"])
-        specs.append(spec)
-    flipped = set(random.Random(SEED + 1).sample(range(N_TEXTS), round(N_TEXTS * FLIPPED_SHARE)))
-
-    events, classification, entities, assertions, relations = [], [], [], [], []
-    answers: dict[str, dict[str, str]] = {
-        "classify_ade": {},
-        "extract_entities": {},
-        "extract_assertions": {},
-        "extract_relations": {},
-    }
-    for index, spec in enumerate(specs):
         text_id = f"text-{index + 1:04d}"
-        text = spec["text"]
-        predicted = spec["is_ade"] != (index in flipped)
-        events.append({"text_id": text_id, "text": text, "is_ade": spec["is_ade"]})
-        classification.append({"text_id": text_id, "predicted_ade": predicted})
-        entities += [{"text_id": text_id, **row} for row in spec["entities"]]
-        assertions += [{"text_id": text_id, "entity": "ADE", **row} for row in spec["assertions"]]
-        relations += [{"text_id": text_id, **row} for row in spec["relations"]]
-        answers["classify_ade"][text] = json.dumps({"predicted_ade": predicted})
-        answers["extract_entities"][text] = json.dumps(spec["entities"])
-        answers["extract_assertions"][text] = json.dumps(spec["assertions"])
-        answers["extract_relations"][text] = json.dumps(spec["relations"])
-    _check_task_names(answers)
+        reports.append({"text_id": text_id, "text": spec["text"]})
+        drugs, events = _rows(text_id, spec)
+        drug_mentions += drugs
+        event_mentions += events
+        answers[spec["text"]] = json.dumps(spec["answer"])
     return {
-        "ade_events": events,
-        "ade_classification": classification,
-        "entities": entities,
-        "assertions": assertions,
-        "relations": relations,
-        "answers": answers,
+        "reports": reports,
+        "drug_mentions": drug_mentions,
+        "event_mentions": event_mentions,
+        "answers": {"extract": answers},
     }
 
 
 def main() -> None:
     data = generate()
     tables = {
-        "ade_events": pa.Table.from_pylist(data["ade_events"], schema=ADE_EVENTS),
-        "ade_classification": pa.Table.from_pylist(
-            data["ade_classification"], schema=ADE_CLASSIFICATION
-        ),
-        "entities": pa.Table.from_pylist(data["entities"], schema=ENTITIES),
-        "assertions": pa.Table.from_pylist(data["assertions"], schema=ASSERTIONS),
-        "relations": pa.Table.from_pylist(data["relations"], schema=RELATIONS),
+        "reports": pa.Table.from_pylist(data["reports"], schema=REPORTS),
+        "drug_mentions": pa.Table.from_pylist(data["drug_mentions"], schema=DRUG_MENTIONS),
+        "event_mentions": pa.Table.from_pylist(data["event_mentions"], schema=EVENT_MENTIONS),
     }
     spec = REGISTRY["build_knowledge_graph"]
     tables.update(call_run(spec, tables, spec.params_cls(), None))
@@ -446,7 +414,7 @@ def main() -> None:
         pq.write_table(table, sample_dir / f"{name}.parquet")
         print(f"{name}: {table.num_rows} rows")
     answers_path = REPO / "tests" / "recorded_answers.json"
-    answers_path.write_text(json.dumps(data["answers"], indent=2) + "\n", encoding="utf-8")
+    answers_path.write_text(json.dumps(data["answers"], indent=1) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

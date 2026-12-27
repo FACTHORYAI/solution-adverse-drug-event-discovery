@@ -4,7 +4,7 @@ from typing import Protocol
 
 
 class TextModel(Protocol):
-    """Anything that reads free text (classification, entity extraction) implements this."""
+    """Anything that reads one text and answers as the instructions ask implements this."""
 
     def complete(self, instructions: str, text: str) -> str:
         """Return the model's answer for one text."""

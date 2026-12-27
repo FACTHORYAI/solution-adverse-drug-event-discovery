@@ -1,95 +1,118 @@
-"""Parse and validate model answers before they become table rows."""
+"""One model answer per text: validate it against the schema and turn it into mention rows."""
 
 from __future__ import annotations
 
 import json
+import re
 
-ENTITY_TYPES = ("ADE", "DRUG")
-ASSERTION_STATUSES = (
-    "Present",
-    "Absent",
-    "Possible",
-    "Hypothetical",
-    "Conditional",
-    "Someone_else",
+ASSERTION_KINDS = (
+    "present",
+    "someone_else",
+    "possible",
+    "hypothetical",
+    "conditional",
+    "absent",
 )
+# the kinds that say the event happened: the default of every query
+COUNTED_BY_DEFAULT = ("present", "someone_else")
 
 
-def parse_items(answer: str) -> list[dict]:
-    """Parse a model answer that must be a JSON array of objects."""
+def normalise(name: str) -> str:
+    """A drug or event name as every query compares it: lower-cased, white space collapsed."""
+    return re.sub(r"[\t\n\f\r ]+", " ", name).strip(" ").lower()
+
+
+def parse_extraction(answer: str) -> dict:
+    """Parse a model answer and hold it to text/extraction.schema.json.
+
+    Raises ValueError with the reason; the whole text is then rejected, never half of it.
+    """
     try:
-        items = json.loads(answer)
+        document = json.loads(answer)
     except json.JSONDecodeError as error:
         message = f"model answer is not JSON: {error.msg} at position {error.pos}"
         raise ValueError(message) from error
-    if not isinstance(items, list):
-        message = "model answer is not a JSON array"
-        raise ValueError(message)
-    return [item for item in items if isinstance(item, dict)]
+    _check_keys(document, {"drugs", "events"}, "the answer")
+    for drug in _items(document, "drugs"):
+        _check_keys(drug, {"name"}, "a drug")
+        _check_name(drug["name"], "a drug's name")
+    for event in _items(document, "events"):
+        _check_keys(event, {"name", "assertion", "drugs"}, "an event")
+        _check_name(event["name"], "an event's name")
+        if event["assertion"] not in ASSERTION_KINDS:
+            message = f"assertion is not one of {', '.join(ASSERTION_KINDS)}"
+            raise ValueError(message)
+        for name in _items(event, "drugs"):
+            _check_name(name, "a drug of an event")
+    return document
 
 
-def parse_object(answer: str) -> dict:
-    """Parse a model answer that must be one JSON object."""
-    try:
-        item = json.loads(answer)
-    except json.JSONDecodeError as error:
-        message = f"model answer is not JSON: {error.msg} at position {error.pos}"
-        raise ValueError(message) from error
+def mention_rows(text_id: str, text: str, document: dict) -> tuple[list[dict], list[dict]]:
+    """The drug_mentions and event_mentions rows of one validated answer.
+
+    The model names things; the places are found here, in code points (start included, end
+    excluded), and are null where the name is not in the text as written.
+    """
+    names = [drug["name"] for drug in document["drugs"]]
+    names += [name for event in document["events"] for name in event["drugs"]]
+    drugs: dict[str, str] = {}
+    for name in names:
+        drugs.setdefault(normalise(name), name)
+
+    drug_rows = []
+    for name in drugs.values():
+        for start, end in _places(name, text) or [(None, None)]:
+            drug_rows.append(
+                {"text_id": text_id, "drug": name, "start_offset": start, "end_offset": end}
+            )
+
+    event_rows = []
+    seen: dict[str, int] = {}
+    for event in document["events"]:
+        # the second mention of an event takes its second place in the text, and so on
+        key = normalise(event["name"])
+        places = _places(event["name"], text)
+        index = seen.get(key, 0)
+        seen[key] = index + 1
+        start, end = places[min(index, len(places) - 1)] if places else (None, None)
+        tied = list({normalise(name): drugs[normalise(name)] for name in event["drugs"]}.values())
+        for drug in tied or [None]:
+            event_rows.append(
+                {
+                    "text_id": text_id,
+                    "event": event["name"],
+                    "assertion": event["assertion"],
+                    "drug": drug,
+                    "start_offset": start,
+                    "end_offset": end,
+                }
+            )
+    return drug_rows, event_rows
+
+
+def _places(name: str, text: str) -> list[tuple[int, int]]:
+    """Where the text names this, as whole words, whatever the letter case."""
+    pattern = rf"(?<!\w){re.escape(name.strip())}(?!\w)"
+    return [match.span() for match in re.finditer(pattern, text, re.IGNORECASE)]
+
+
+def _check_keys(item: object, keys: set[str], what: str) -> None:
     if not isinstance(item, dict):
-        message = "model answer is not a JSON object"
+        message = f"{what} is not a JSON object"
         raise ValueError(message)
-    return item
+    if set(item) != keys:
+        message = f"{what} has the keys {sorted(item)}, not {sorted(keys)}"
+        raise ValueError(message)
 
 
-def _check_confidence(item: dict) -> str:
-    confidence = item.get("confidence")
-    if not isinstance(confidence, (int, float)) or isinstance(confidence, bool):
-        return "confidence is not a number"
-    if not 0 <= float(confidence) <= 1:
-        return "confidence is not between 0 and 1"
-    return ""
+def _items(item: dict, key: str) -> list:
+    if not isinstance(item[key], list):
+        message = f"{key} is not a JSON array"
+        raise ValueError(message)
+    return item[key]
 
 
-def validate_classification_item(item: dict) -> str:
-    """Return the reason the classification is rejected, or "" when it is valid."""
-    predicted = item.get("predicted_ade")
-    if not isinstance(predicted, bool):
-        return "predicted_ade is not a boolean"
-    return ""
-
-
-def validate_entity_item(item: dict) -> str:
-    """Return the reason the entity row is rejected, or "" when it is valid."""
-    chunk = item.get("chunk")
-    if not isinstance(chunk, str) or not chunk.strip():
-        return "missing or empty chunk"
-    entity = item.get("entity")
-    if entity not in ENTITY_TYPES:
-        return f"entity is not one of {ENTITY_TYPES}"
-    return _check_confidence(item)
-
-
-def validate_assertion_item(item: dict) -> str:
-    """Return the reason the assertion row is rejected, or "" when it is valid."""
-    chunk = item.get("chunk")
-    if not isinstance(chunk, str) or not chunk.strip():
-        return "missing or empty chunk"
-    assertion = item.get("assertion")
-    if assertion not in ASSERTION_STATUSES:
-        return f"assertion is not one of {ASSERTION_STATUSES}"
-    return _check_confidence(item)
-
-
-def validate_relation_item(item: dict) -> str:
-    """Return the reason the relation row is rejected, or "" when it is valid."""
-    relation = item.get("relation")
-    if relation not in ("0", "1"):
-        return 'relation is not "0" or "1"'
-    for key in ("entity1", "entity2"):
-        if item.get(key) not in ENTITY_TYPES:
-            return f"{key} is not one of {ENTITY_TYPES}"
-    for key in ("chunk1", "chunk2"):
-        value = item.get(key)
-        if not isinstance(value, str) or not value.strip():
-            return f"missing or empty {key}"
-    return _check_confidence(item)
+def _check_name(name: object, what: str) -> None:
+    if not isinstance(name, str) or not name.strip():
+        message = f"{what} is not a non-empty string"
+        raise ValueError(message)

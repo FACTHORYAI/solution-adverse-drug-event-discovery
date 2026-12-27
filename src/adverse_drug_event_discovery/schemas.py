@@ -2,49 +2,33 @@
 
 import pyarrow as pa
 
-ADE_EVENTS = pa.schema(
+REPORTS = pa.schema(
     [
         pa.field("text_id", pa.string()),
         pa.field("text", pa.string()),
-        pa.field("is_ade", pa.bool_()),
     ]
 )
 
-ADE_CLASSIFICATION = pa.schema(
+# A place in a text is counted in Unicode code points, start included and end excluded; null when
+# the name is not in the text as written.
+DRUG_MENTIONS = pa.schema(
     [
         pa.field("text_id", pa.string()),
-        pa.field("predicted_ade", pa.bool_()),
+        pa.field("drug", pa.string()),
+        pa.field("start_offset", pa.int32()),
+        pa.field("end_offset", pa.int32()),
     ]
 )
 
-ENTITIES = pa.schema(
+# One row for each event mention and drug the text ties it to; drug is null when it ties it to none.
+EVENT_MENTIONS = pa.schema(
     [
         pa.field("text_id", pa.string()),
-        pa.field("chunk", pa.string()),
-        pa.field("entity", pa.string()),
-        pa.field("confidence", pa.float64()),
-    ]
-)
-
-ASSERTIONS = pa.schema(
-    [
-        pa.field("text_id", pa.string()),
-        pa.field("chunk", pa.string()),
-        pa.field("entity", pa.string()),
+        pa.field("event", pa.string()),
         pa.field("assertion", pa.string()),
-        pa.field("confidence", pa.float64()),
-    ]
-)
-
-RELATIONS = pa.schema(
-    [
-        pa.field("text_id", pa.string()),
-        pa.field("relation", pa.string()),
-        pa.field("entity1", pa.string()),
-        pa.field("chunk1", pa.string()),
-        pa.field("entity2", pa.string()),
-        pa.field("chunk2", pa.string()),
-        pa.field("confidence", pa.float64()),
+        pa.field("drug", pa.string()),
+        pa.field("start_offset", pa.int32()),
+        pa.field("end_offset", pa.int32()),
     ]
 )
 
@@ -89,35 +73,21 @@ GRAPH_EDGES = pa.schema(
     ]
 )
 
-MOST_COMMON = pa.schema(
+DRUG_EVENT_PAIRS = pa.schema(
     [
-        pa.field("entity", pa.string()),
-        pa.field("name", pa.string()),
-        pa.field("mentions", pa.int64()),
-    ]
-)
-
-ASSERTED_ADES = pa.schema(
-    [
-        pa.field("ade", pa.string()),
-        pa.field("conversations", pa.int64()),
-    ]
-)
-
-DRUG_ADE_PAIRS = pa.schema(
-    [
+        pa.field("pair", pa.string()),
         pa.field("drug", pa.string()),
-        pa.field("ade", pa.string()),
-        pa.field("conversations", pa.int64()),
-        pa.field("normalized_count", pa.float64()),
-    ]
-)
-
-LINKED_PAIRS = pa.schema(
-    [
-        pa.field("drug", pa.string()),
-        pa.field("ade", pa.string()),
-        pa.field("conversations", pa.int64()),
-        pa.field("normalized_count", pa.float64()),
+        pa.field("event", pa.string()),
+        pa.field("reports", pa.int64()),
+        pa.field("drug_only", pa.int64()),
+        pa.field("event_only", pa.int64()),
+        pa.field("neither", pa.int64()),
+        pa.field("total", pa.int64()),
+        pa.field("ror", pa.float64()),
+        pa.field("ror_low", pa.float64()),
+        pa.field("ror_high", pa.float64()),
+        pa.field("enough_reports", pa.bool_()),
+        pa.field("above_expected", pa.bool_()),
+        pa.field("half_added", pa.bool_()),
     ]
 )

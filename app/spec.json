@@ -1,0 +1,783 @@
+{
+  "v": 1,
+  "blocks": [
+    {
+      "section": "criteria",
+      "block": {
+        "v": 1,
+        "node": "criteria",
+        "title": {
+          "en": "Criteria of this run",
+          "de": "Kriterien dieser Ausführung"
+        },
+        "labels": {
+          "include_present": {
+            "en": "Count events the writer had",
+            "de": "Selbst erlebte Ereignisse zählen"
+          },
+          "include_someone_else": {
+            "en": "Count events another person had",
+            "de": "Ereignisse bei anderen Personen zählen"
+          },
+          "include_possible": {
+            "en": "Count suspected events",
+            "de": "Vermutete Ereignisse zählen"
+          },
+          "include_hypothetical": {
+            "en": "Count feared or asked-about events",
+            "de": "Befürchtete oder erfragte Ereignisse zählen"
+          },
+          "include_conditional": {
+            "en": "Count events under a condition only",
+            "de": "Ereignisse nur unter einer Bedingung zählen"
+          },
+          "include_absent": {
+            "en": "Count denied events",
+            "de": "Verneinte Ereignisse zählen"
+          },
+          "drug": {
+            "en": "Drug name contains",
+            "de": "Arzneimittelname enthält"
+          },
+          "event": {
+            "en": "Event name contains",
+            "de": "Ereignisname enthält"
+          },
+          "min_reports": {
+            "en": "Fewest reports for a ratio",
+            "de": "Mindestzahl an Meldungen für eine ROR"
+          },
+          "only_above": {
+            "en": "Only pairs above expected",
+            "de": "Nur häufiger als erwartet berichtete Paare"
+          }
+        }
+      }
+    },
+    {
+      "section": "together",
+      "block": {
+        "v": 1,
+        "node": "text",
+        "text": {
+          "en": "One report is one text. The reporting odds ratio (ROR) compares how often the event comes with this drug and with the other drugs: 1 means no difference. “Above expected” means that the whole 95 % interval is above 1. A pair with fewer than {criteria.min_reports} reports has no ratio. A drug and an event reported together is no proof that the drug caused it. For research, not for clinical decisions.",
+          "de": "Eine Meldung ist ein Text. Die Reporting Odds Ratio (ROR) vergleicht, wie oft das Ereignis bei diesem Arzneimittel und bei den anderen genannt wird: 1 bedeutet kein Unterschied. „Über Erwartung“ heißt, dass das ganze 95-%-Intervall über 1 liegt. Ein Paar mit weniger als {criteria.min_reports} Meldungen bekommt keine ROR. Werden Arzneimittel und Ereignis gemeinsam berichtet, ist das kein Beweis für eine Ursache. Für die Forschung, nicht für klinische Entscheidungen."
+        }
+      }
+    },
+    {
+      "section": "together",
+      "block": {
+        "v": 1,
+        "node": "table",
+        "title": {
+          "en": "Drugs and events, strongest first",
+          "de": "Arzneimittel und Ereignisse, stärkste zuerst"
+        },
+        "binding": {
+          "v": 1,
+          "source": {
+            "kind": "table",
+            "id": "pairs"
+          },
+          "columns": [
+            "pair",
+            "reports",
+            "ror",
+            "ror_low",
+            "ror_high",
+            "enough_reports",
+            "above_expected"
+          ],
+          "sort": [
+            {
+              "by": "ror_low",
+              "desc": true
+            },
+            {
+              "by": "reports",
+              "desc": true
+            },
+            {
+              "by": "pair"
+            }
+          ],
+          "limit": 5000
+        },
+        "select": {
+          "param": "pair",
+          "column": "pair"
+        },
+        "labels": {
+          "pair": {
+            "en": "Drug – event",
+            "de": "Arzneimittel – Ereignis"
+          },
+          "reports": {
+            "en": "Reports",
+            "de": "Meldungen"
+          },
+          "ror": {
+            "en": "ROR",
+            "de": "ROR"
+          },
+          "ror_low": {
+            "en": "95 % from",
+            "de": "95 % von"
+          },
+          "ror_high": {
+            "en": "95 % to",
+            "de": "95 % bis"
+          },
+          "enough_reports": {
+            "en": "Enough reports",
+            "de": "Genug Meldungen"
+          },
+          "above_expected": {
+            "en": "Above expected",
+            "de": "Über Erwartung"
+          }
+        }
+      }
+    },
+    {
+      "section": "behind",
+      "block": {
+        "v": 1,
+        "node": "text",
+        "text": {
+          "en": "Pick a row in the table above to see its 2×2 table and the reports behind it, with the drug and the event marked. Reports with only the drug or only the event are shown for pairs with a ratio. Where one of the four fields is 0, 0.5 is added to each before the ratio is computed.",
+          "de": "Wählen Sie oben in der Tabelle eine Zeile, um ihre Vierfeldertafel und die Meldungen dahinter zu sehen, mit markiertem Arzneimittel und Ereignis. Meldungen mit nur dem Arzneimittel oder nur dem Ereignis werden bei Paaren mit ROR gezeigt. Ist eines der vier Felder 0, wird vor der Berechnung zu jedem 0,5 addiert."
+        }
+      }
+    },
+    {
+      "section": "behind",
+      "block": {
+        "v": 1,
+        "node": "table",
+        "title": {
+          "en": "The 2×2 table of the picked pair",
+          "de": "Vierfeldertafel des gewählten Paars"
+        },
+        "binding": {
+          "v": 1,
+          "source": {
+            "kind": "table",
+            "id": "pairs"
+          },
+          "columns": [
+            "reports",
+            "drug_only",
+            "event_only",
+            "neither",
+            "total",
+            "half_added"
+          ],
+          "where": [
+            {
+              "column": "pair",
+              "op": "=",
+              "value": {
+                "param": "pair"
+              }
+            }
+          ],
+          "limit": 1
+        },
+        "labels": {
+          "reports": {
+            "en": "Drug and event",
+            "de": "Arzneimittel und Ereignis"
+          },
+          "drug_only": {
+            "en": "Drug without the event",
+            "de": "Arzneimittel ohne Ereignis"
+          },
+          "event_only": {
+            "en": "Event without the drug",
+            "de": "Ereignis ohne Arzneimittel"
+          },
+          "neither": {
+            "en": "Neither",
+            "de": "Keines von beiden"
+          },
+          "total": {
+            "en": "All reports counted",
+            "de": "Alle gezählten Meldungen"
+          },
+          "half_added": {
+            "en": "0.5 added",
+            "de": "0,5 addiert"
+          }
+        }
+      }
+    },
+    {
+      "section": "behind",
+      "block": {
+        "v": 1,
+        "node": "passages",
+        "title": {
+          "en": "Reports with the drug and the event",
+          "de": "Meldungen mit Arzneimittel und Ereignis"
+        },
+        "binding": {
+          "v": 1,
+          "source": {
+            "kind": "table",
+            "id": "pair_evidence"
+          },
+          "columns": [
+            "text_id",
+            "start_offset",
+            "end_offset",
+            "label",
+            "kind",
+            "text"
+          ],
+          "where": [
+            {
+              "column": "pair",
+              "op": "=",
+              "value": {
+                "param": "pair"
+              }
+            },
+            {
+              "column": "cell",
+              "op": "=",
+              "value": "both"
+            }
+          ],
+          "sort": [
+            {
+              "by": "text_id"
+            },
+            {
+              "by": "start_offset"
+            },
+            {
+              "by": "end_offset"
+            }
+          ],
+          "limit": 5000
+        },
+        "encode": {
+          "note": "text_id",
+          "text": "text",
+          "start": "start_offset",
+          "end": "end_offset",
+          "label": "label",
+          "kind": "kind"
+        },
+        "value_labels": {
+          "kind": {
+            "drug": {
+              "en": "drug",
+              "de": "Arzneimittel"
+            },
+            "event": {
+              "en": "event",
+              "de": "Ereignis"
+            },
+            "present": {
+              "en": "event, experienced by the writer",
+              "de": "Ereignis, selbst erlebt"
+            },
+            "someone_else": {
+              "en": "event, experienced by another person",
+              "de": "Ereignis, bei einer anderen Person"
+            },
+            "possible": {
+              "en": "event, suspected",
+              "de": "Ereignis, vermutet"
+            },
+            "hypothetical": {
+              "en": "event, feared or asked about",
+              "de": "Ereignis, befürchtet oder erfragt"
+            },
+            "conditional": {
+              "en": "event, only under a condition",
+              "de": "Ereignis, nur unter einer Bedingung"
+            },
+            "absent": {
+              "en": "event, denied",
+              "de": "Ereignis, verneint"
+            }
+          }
+        }
+      }
+    },
+    {
+      "section": "behind",
+      "block": {
+        "v": 1,
+        "node": "passages",
+        "title": {
+          "en": "Reports with the drug without the event (first 10)",
+          "de": "Meldungen mit dem Arzneimittel ohne das Ereignis (die ersten 10)"
+        },
+        "binding": {
+          "v": 1,
+          "source": {
+            "kind": "table",
+            "id": "pair_evidence"
+          },
+          "columns": [
+            "text_id",
+            "start_offset",
+            "end_offset",
+            "label",
+            "kind",
+            "text"
+          ],
+          "where": [
+            {
+              "column": "pair",
+              "op": "=",
+              "value": {
+                "param": "pair"
+              }
+            },
+            {
+              "column": "cell",
+              "op": "=",
+              "value": "drug_only"
+            }
+          ],
+          "sort": [
+            {
+              "by": "text_id"
+            },
+            {
+              "by": "start_offset"
+            },
+            {
+              "by": "end_offset"
+            }
+          ],
+          "limit": 5000
+        },
+        "encode": {
+          "note": "text_id",
+          "text": "text",
+          "start": "start_offset",
+          "end": "end_offset",
+          "label": "label",
+          "kind": "kind"
+        },
+        "value_labels": {
+          "kind": {
+            "drug": {
+              "en": "drug",
+              "de": "Arzneimittel"
+            },
+            "event": {
+              "en": "event",
+              "de": "Ereignis"
+            },
+            "present": {
+              "en": "event, experienced by the writer",
+              "de": "Ereignis, selbst erlebt"
+            },
+            "someone_else": {
+              "en": "event, experienced by another person",
+              "de": "Ereignis, bei einer anderen Person"
+            },
+            "possible": {
+              "en": "event, suspected",
+              "de": "Ereignis, vermutet"
+            },
+            "hypothetical": {
+              "en": "event, feared or asked about",
+              "de": "Ereignis, befürchtet oder erfragt"
+            },
+            "conditional": {
+              "en": "event, only under a condition",
+              "de": "Ereignis, nur unter einer Bedingung"
+            },
+            "absent": {
+              "en": "event, denied",
+              "de": "Ereignis, verneint"
+            }
+          }
+        }
+      }
+    },
+    {
+      "section": "behind",
+      "block": {
+        "v": 1,
+        "node": "passages",
+        "title": {
+          "en": "Reports with the event without the drug (first 10)",
+          "de": "Meldungen mit dem Ereignis ohne das Arzneimittel (die ersten 10)"
+        },
+        "binding": {
+          "v": 1,
+          "source": {
+            "kind": "table",
+            "id": "pair_evidence"
+          },
+          "columns": [
+            "text_id",
+            "start_offset",
+            "end_offset",
+            "label",
+            "kind",
+            "text"
+          ],
+          "where": [
+            {
+              "column": "pair",
+              "op": "=",
+              "value": {
+                "param": "pair"
+              }
+            },
+            {
+              "column": "cell",
+              "op": "=",
+              "value": "event_only"
+            }
+          ],
+          "sort": [
+            {
+              "by": "text_id"
+            },
+            {
+              "by": "start_offset"
+            },
+            {
+              "by": "end_offset"
+            }
+          ],
+          "limit": 5000
+        },
+        "encode": {
+          "note": "text_id",
+          "text": "text",
+          "start": "start_offset",
+          "end": "end_offset",
+          "label": "label",
+          "kind": "kind"
+        },
+        "value_labels": {
+          "kind": {
+            "drug": {
+              "en": "drug",
+              "de": "Arzneimittel"
+            },
+            "event": {
+              "en": "event",
+              "de": "Ereignis"
+            },
+            "present": {
+              "en": "event, experienced by the writer",
+              "de": "Ereignis, selbst erlebt"
+            },
+            "someone_else": {
+              "en": "event, experienced by another person",
+              "de": "Ereignis, bei einer anderen Person"
+            },
+            "possible": {
+              "en": "event, suspected",
+              "de": "Ereignis, vermutet"
+            },
+            "hypothetical": {
+              "en": "event, feared or asked about",
+              "de": "Ereignis, befürchtet oder erfragt"
+            },
+            "conditional": {
+              "en": "event, only under a condition",
+              "de": "Ereignis, nur unter einer Bedingung"
+            },
+            "absent": {
+              "en": "event, denied",
+              "de": "Ereignis, verneint"
+            }
+          }
+        }
+      }
+    },
+    {
+      "section": "kinds",
+      "block": {
+        "v": 1,
+        "node": "text",
+        "text": {
+          "en": "Every event mention is here, whatever its kind, for the drug and event names in the criteria. The ratios count only the kinds chosen there. Choose a kind in the list at the chart to read its mentions.",
+          "de": "Hier steht jede Nennung eines Ereignisses, gleich welcher Art, für die Arzneimittel- und Ereignisnamen aus den Kriterien. In die ROR gehen nur die dort gewählten Arten ein. Wählen Sie in der Liste am Diagramm eine Art, um ihre Nennungen zu lesen."
+        }
+      }
+    },
+    {
+      "section": "kinds",
+      "block": {
+        "v": 1,
+        "node": "datachart",
+        "mark": "bar",
+        "orientation": "horizontal",
+        "title": {
+          "en": "Event mentions by kind",
+          "de": "Nennungen von Ereignissen nach Art"
+        },
+        "binding": {
+          "v": 1,
+          "source": {
+            "kind": "table",
+            "id": "mention_kinds"
+          },
+          "columns": [
+            "assertion",
+            "mentions"
+          ],
+          "limit": 20
+        },
+        "select": {
+          "param": "kind",
+          "column": "assertion"
+        },
+        "encode": {
+          "x": "assertion",
+          "y": [
+            {
+              "field": "mentions",
+              "aggregate": "sum",
+              "label": {
+                "en": "Mentions",
+                "de": "Nennungen"
+              }
+            }
+          ]
+        },
+        "x_order": [
+          "present",
+          "someone_else",
+          "possible",
+          "hypothetical",
+          "conditional",
+          "absent"
+        ],
+        "value_labels": {
+          "assertion": {
+            "present": {
+              "en": "experienced by the writer",
+              "de": "selbst erlebt"
+            },
+            "someone_else": {
+              "en": "experienced by another person",
+              "de": "bei einer anderen Person"
+            },
+            "possible": {
+              "en": "suspected",
+              "de": "vermutet"
+            },
+            "hypothetical": {
+              "en": "feared or asked about",
+              "de": "befürchtet oder erfragt"
+            },
+            "conditional": {
+              "en": "only under a condition",
+              "de": "nur unter einer Bedingung"
+            },
+            "absent": {
+              "en": "denied",
+              "de": "verneint"
+            }
+          }
+        }
+      }
+    },
+    {
+      "section": "kinds",
+      "block": {
+        "v": 1,
+        "node": "passages",
+        "title": {
+          "en": "Mentions of the chosen kind",
+          "de": "Nennungen der gewählten Art"
+        },
+        "binding": {
+          "v": 1,
+          "source": {
+            "kind": "table",
+            "id": "mention_evidence"
+          },
+          "columns": [
+            "assertion",
+            "text_id",
+            "start_offset",
+            "end_offset",
+            "label",
+            "text"
+          ],
+          "where": [
+            {
+              "column": "assertion",
+              "op": "=",
+              "value": {
+                "param": "kind"
+              }
+            }
+          ],
+          "sort": [
+            {
+              "by": "text_id"
+            },
+            {
+              "by": "start_offset"
+            },
+            {
+              "by": "end_offset"
+            }
+          ],
+          "limit": 5000
+        },
+        "encode": {
+          "note": "text_id",
+          "text": "text",
+          "start": "start_offset",
+          "end": "end_offset",
+          "label": "label",
+          "kind": "assertion"
+        },
+        "value_labels": {
+          "assertion": {
+            "present": {
+              "en": "experienced by the writer",
+              "de": "selbst erlebt"
+            },
+            "someone_else": {
+              "en": "experienced by another person",
+              "de": "bei einer anderen Person"
+            },
+            "possible": {
+              "en": "suspected",
+              "de": "vermutet"
+            },
+            "hypothetical": {
+              "en": "feared or asked about",
+              "de": "befürchtet oder erfragt"
+            },
+            "conditional": {
+              "en": "only under a condition",
+              "de": "nur unter einer Bedingung"
+            },
+            "absent": {
+              "en": "denied",
+              "de": "verneint"
+            }
+          }
+        }
+      }
+    },
+    {
+      "section": "network",
+      "block": {
+        "v": 1,
+        "node": "text",
+        "text": {
+          "en": "A line joins a drug and an event reported together more often than expected. It does not show that the drug causes the event.",
+          "de": "Eine Linie verbindet ein Arzneimittel und ein Ereignis, die häufiger als erwartet gemeinsam berichtet werden. Sie zeigt nicht, dass das Arzneimittel das Ereignis verursacht."
+        }
+      }
+    },
+    {
+      "section": "network",
+      "block": {
+        "v": 1,
+        "node": "network",
+        "title": {
+          "en": "Drugs and events above expected",
+          "de": "Arzneimittel und Ereignisse über Erwartung"
+        },
+        "binding": {
+          "v": 1,
+          "source": {
+            "kind": "table",
+            "id": "connections"
+          },
+          "columns": [
+            "source_id",
+            "source_label",
+            "source_type",
+            "target_id",
+            "target_label",
+            "target_type",
+            "relationship"
+          ]
+        },
+        "encode": {
+          "source": "source_id",
+          "source_label": "source_label",
+          "source_type": "source_type",
+          "target": "target_id",
+          "target_label": "target_label",
+          "target_type": "target_type",
+          "relationship": "relationship"
+        }
+      }
+    },
+    {
+      "section": "reports",
+      "block": {
+        "v": 1,
+        "node": "text",
+        "text": {
+          "en": "These are the reports the 2×2 tables count: each text that ties a drug to an event of a chosen kind. The drug and event names in the criteria do not narrow this list.",
+          "de": "Das sind die Meldungen, die die Vierfeldertafeln zählen: jeder Text, der ein Arzneimittel mit einem Ereignis einer gewählten Art verbindet. Die Namen aus den Kriterien schränken diese Liste nicht ein."
+        }
+      }
+    },
+    {
+      "section": "reports",
+      "block": {
+        "v": 1,
+        "node": "table",
+        "title": {
+          "en": "Counted reports",
+          "de": "Gezählte Meldungen"
+        },
+        "binding": {
+          "v": 1,
+          "source": {
+            "kind": "table",
+            "id": "counted_reports"
+          },
+          "columns": [
+            "text_id",
+            "drugs",
+            "events",
+            "text"
+          ],
+          "sort": [
+            {
+              "by": "text_id"
+            }
+          ],
+          "limit": 5000
+        },
+        "labels": {
+          "text_id": {
+            "en": "Report",
+            "de": "Meldung"
+          },
+          "drugs": {
+            "en": "Drugs",
+            "de": "Arzneimittel"
+          },
+          "events": {
+            "en": "Events",
+            "de": "Ereignisse"
+          },
+          "text": {
+            "en": "Text",
+            "de": "Text"
+          }
+        }
+      }
+    }
+  ]
+}
