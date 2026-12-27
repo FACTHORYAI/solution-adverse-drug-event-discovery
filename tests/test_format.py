@@ -276,7 +276,12 @@ def test_the_page_says_what_the_result_is_not(name: str) -> None:
         else ("no proof", "not for clinical decisions")
     )
     assert cause in page and clinical in page
-    together = next(b for b in BLOCKS if b["node"] == "text")["text"]["de" if german else "en"]
+    language = "de" if german else "en"
+    together = " ".join(
+        e["block"]["text"][language]
+        for e in SPEC["blocks"]
+        if e["section"] == "together" and e["block"]["node"] == "text"
+    )
     interval = "95-%-Konfidenzintervall" if german else "95 % confidence interval"
     assert cause in together and interval in together and interval in page
     assert "Nebenwirkung" not in page + json.dumps(SPEC, ensure_ascii=False)

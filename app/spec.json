@@ -7,8 +7,8 @@
         "v": 1,
         "node": "text",
         "text": {
-          "en": "One report is one text. A pair is counted only where the text ties this drug to this event. The reporting odds ratio (ROR) compares how often the event is reported with this drug and with the other drugs in the same texts: 1 means no difference. The 95 % confidence interval says how uncertain the ratio is; “above expected” means that all of it is above 1. A pair with fewer than {criteria.min_reports} reports has no ratio. “Zero cell” marks a ratio where one of the four fields of its 2×2 table is 0, so that 0.5 was added to each: it is unstable. The table is sorted by the lower end of the interval, so a high ratio from few reports can stand lower. Many pairs are tested at once, so some stand above expected by chance. That a drug and an event are reported together is no proof that the drug caused the event. For research, not for clinical decisions.",
-          "de": "Eine Meldung ist ein Text. Ein Paar zählt nur, wo der Text dieses Arzneimittel mit diesem Ereignis verbindet. Die Reporting Odds Ratio (ROR) vergleicht, wie oft das Ereignis bei diesem Arzneimittel und bei den anderen Arzneimitteln in denselben Texten berichtet wird: 1 bedeutet kein Unterschied. Das 95-%-Konfidenzintervall zeigt, wie unsicher die ROR ist; „Über Erwartung“ heißt, dass es ganz über 1 liegt. Ein Paar mit weniger als {criteria.min_reports} Meldungen bekommt keine ROR. „Nullzelle“ markiert eine ROR, bei der eines der vier Felder der Vierfeldertafel 0 ist und deshalb zu jedem 0,5 addiert wurde: Sie ist unsicher. Die Tabelle ist nach der unteren Grenze des Intervalls sortiert: Eine hohe ROR aus wenigen Meldungen kann deshalb weiter unten stehen. Es werden viele Paare zugleich geprüft, einige liegen daher zufällig über Erwartung. Werden Arzneimittel und Ereignis gemeinsam berichtet, ist das kein Beweis für einen ursächlichen Zusammenhang. Für die Forschung, nicht für klinische Entscheidungen."
+          "en": "One report is one text, and a pair counts only where the text ties this drug to this event. The most certain pairs come first: the table is sorted by the lower end of the interval, so a high ratio from few reports can stand lower. That a drug and an event are reported together is no proof that the drug caused the event. For research, not for clinical decisions.",
+          "de": "Eine Meldung ist ein Text, und ein Paar zählt nur, wo der Text dieses Arzneimittel mit diesem Ereignis verbindet. Die sichersten Paare stehen oben: Die Tabelle ist nach der unteren Grenze des Intervalls sortiert, eine hohe ROR aus wenigen Meldungen kann deshalb weiter unten stehen. Werden Arzneimittel und Ereignis gemeinsam berichtet, ist das kein Beweis für einen ursächlichen Zusammenhang. Für die Forschung, nicht für klinische Entscheidungen."
         }
       }
     },
@@ -89,6 +89,17 @@
             "en": "Above expected",
             "de": "Über Erwartung"
           }
+        }
+      }
+    },
+    {
+      "section": "together",
+      "block": {
+        "v": 1,
+        "node": "text",
+        "text": {
+          "en": "The reporting odds ratio (ROR) compares how often the event is reported with this drug and with the other drugs in the same texts: 1 means no difference. The 95 % confidence interval says how uncertain the ratio is; “above expected” means that all of it is above 1. A pair with fewer than {criteria.min_reports} reports has no ratio. “Zero cell” marks a ratio where one of the four fields of its 2×2 table is 0, so that 0.5 was added to each: it is unstable. Many pairs are tested at once, so some stand above expected by chance.",
+          "de": "Die Reporting Odds Ratio (ROR) vergleicht, wie oft das Ereignis bei diesem Arzneimittel und bei den anderen Arzneimitteln in denselben Texten berichtet wird: 1 bedeutet kein Unterschied. Das 95-%-Konfidenzintervall zeigt, wie unsicher die ROR ist; „Über Erwartung“ heißt, dass es ganz über 1 liegt. Ein Paar mit weniger als {criteria.min_reports} Meldungen bekommt keine ROR. „Nullzelle“ markiert eine ROR, bei der eines der vier Felder der Vierfeldertafel 0 ist und deshalb zu jedem 0,5 addiert wurde: Sie ist unsicher. Es werden viele Paare zugleich geprüft, einige liegen daher zufällig über Erwartung."
         }
       }
     },
