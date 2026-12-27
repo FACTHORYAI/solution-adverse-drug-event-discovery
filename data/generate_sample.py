@@ -26,6 +26,7 @@ The kinds of mention (the assertion), and the texts that test a counting rule:
 - not this drug: the event happened and the text says the drug is not the cause (NOT_THIS_DRUG).
 - two people: two people, each with a drug and an event; they must not be crossed (TWO_PEOPLE).
 - one event drug: a drug only ever reported with one event, so one cell of its 2x2 table is empty.
+- same twice: a text that names one pair twice; it counts once.
 """
 
 from __future__ import annotations
@@ -57,7 +58,8 @@ MIX = {
     "untied": 30,
     "not_this_drug": 20,
     "two_people": 4,
-    "no_ade": 196,
+    "no_ade": 192,
+    "same_twice": 4,
     "two_people_common": 6,
     "one_event_drug": 4,
     "fixed_denial": 1,
@@ -73,7 +75,7 @@ APART = {"cold hands", "metallic taste"}
 
 # An adverse event that people in the sample only fear or ask about for that drug, never report.
 FEARED = {"atorvastatin": "memory loss", "omeprazole": "broken bones", "sertraline": "hair loss"}
-FEARED_SHARE = 0.5  # of the hypothetical texts about one of these drugs
+FEARED_SHARE = 0.5  # of the feared-or-asked texts about one of these drugs
 
 # drug -> (weight, [(side effect, weight), ...]). The weights make some drugs and some
 # drug-side effect pairs much more common than others, so the pair analyses show a pattern.
@@ -245,6 +247,11 @@ ONE_EVENT_DRUG = [
 TWO_PEOPLE_COMMON = [
     "My husband takes lisinopril and gets a dry cough, and I take metformin and get nausea.",
     "I take metformin and get nausea; my husband takes lisinopril and gets a dry cough.",
+]
+# one text that names the same pair twice: it counts once
+SAME_TWICE = [
+    "Metformin gives me nausea in the morning, and the nausea from metformin is back at night.",
+    "I had nausea after my first metformin and nausea again after the second.",
 ]
 FIXED_DENIAL = "Caller says the warfarin has not caused hair loss; no side effects reported."
 # fmt: on
@@ -423,6 +430,11 @@ def _make_text(rng: random.Random, kind: str, no_drug_texts: list[str]) -> dict:
             ("nausea", "experienced", ["metformin"]),
         ]
         return _spec(text, ["lisinopril", "metformin"], events)
+    if kind == "same_twice":
+        text = rng.choice(SAME_TWICE) + rng.choice(TAILS)
+        spec = _spec(text, ["metformin"], [("nausea", "experienced", ["metformin"])])
+        spec["answer"]["events"] *= 2
+        return spec
     if kind == "one_event_drug":
         text = rng.choice(ONE_EVENT_DRUG).format(a="nausea") + rng.choice(TAILS)
         return _spec(text, ["allopurinol"], [("nausea", "experienced", ["allopurinol"])])
@@ -444,8 +456,12 @@ def _rows(text_id: str, spec: dict) -> tuple[list[dict], list[dict]]:
         for start, end in _places(drug["name"], text)
     ]
     events = []
+    seen: dict[str, int] = {}
     for event in answer["events"]:
-        start, end = _places(event["name"], text)[0]
+        key = event["name"].lower()
+        places = _places(event["name"], text)
+        start, end = places[min(seen.get(key, 0), len(places) - 1)]
+        seen[key] = seen.get(key, 0) + 1
         for drug in event["drugs"] or [None]:
             events.append(
                 {

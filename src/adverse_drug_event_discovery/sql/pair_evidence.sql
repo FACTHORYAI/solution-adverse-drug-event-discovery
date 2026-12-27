@@ -1,20 +1,21 @@
--- The texts behind each listed pair, one row per marked place in a text.
+-- The texts behind each listed pair, one row per marked place, for the ties of its 2x2 table.
 --
--- cell 'both'       the reports that tie the drug and the event (a)
--- cell 'drug_only'  the other reports with this drug (b); the drug and the report's events are marked
--- cell 'event_only' the reports with this event and without this drug (c); the event and the
---                   report's drugs are marked
+-- cell 'both'        the ties of this drug and this event (a)
+-- cell 'drug_other'  ties of this drug with another event (b)
+-- cell 'event_other' ties of this event with another drug (c)
 --
--- Each cell holds the first $max_reports reports by text_id; total is how many the cell has, and
--- heading says how many are here and how many there are, as 10/214. drug_only and event_only are kept only for the
--- pairs with a ratio. Counting follows drug_event_pairs.sql: the same ties, reports and names.
+-- Each row belongs to one tie of one text: its drug and its event are marked, and heading names
+-- them, as 'lisinopril – nausea · 10/31', the ties shown and all in the cell. Each cell holds the
+-- first $max_reports ties by text_id; total is how many the cell has. drug_other and event_other are
+-- kept only for the pairs with a ratio. report is the text_id, with (2), (3) where one text has
+-- more than one tie behind the pair. Counting follows drug_event_pairs.sql.
 --
 -- The candidates are numbered within their drug or event and joined by number, so the work grows
--- with the rows kept, not with pairs times reports.
+-- with the rows kept, not with pairs times ties.
 WITH noted AS (
     SELECT text_id,
-           lower(trim(regexp_replace(translate(nfc_normalize(event), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))) AS event,
-           lower(trim(regexp_replace(translate(nfc_normalize(coalesce(drug, '')), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))) AS drug,
+           lower(trim(regexp_replace(translate(nfc_normalize(regexp_replace(event, '[\x{ad}\x{200b}-\x{200d}\x{2060}\x{feff}]', '', 'g')), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))) AS event,
+           lower(trim(regexp_replace(translate(nfc_normalize(regexp_replace(coalesce(drug, ''), '[\x{ad}\x{200b}-\x{200d}\x{2060}\x{feff}]', '', 'g')), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))) AS drug,
            lower(trim(regexp_replace(coalesce(assertion, ''), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))) AS assertion
     FROM event_mentions
     WHERE text_id IS NOT NULL
@@ -31,101 +32,80 @@ ties AS (
         ELSE false
     END
 ),
-drug_reports AS (
-    SELECT DISTINCT text_id, drug FROM ties
-),
-event_reports AS (
-    SELECT DISTINCT text_id, event FROM ties
-),
-event_totals AS (
-    SELECT event, count(*) AS reports FROM event_reports GROUP BY event
-),
 listed AS (
-    SELECT p.pair, p.drug, p.event, p.reports, p.drug_only, p.event_only, p.enough_reports,
-           e.reports - p.event_only AS with_drug
-    FROM pairs AS p
-    JOIN event_totals AS e USING (event)
+    SELECT pair, drug, event, reports, drug_other_event, event_other_drug, enough_reports
+    FROM pairs
 ),
 numbered_drugs AS (
-    SELECT drug, text_id, row_number() OVER (PARTITION BY drug ORDER BY text_id) AS n
-    FROM drug_reports
+    SELECT drug, text_id, event,
+           row_number() OVER (PARTITION BY drug ORDER BY text_id, event) AS n
+    FROM ties
 ),
 numbered_events AS (
-    SELECT event, text_id, row_number() OVER (PARTITION BY event ORDER BY text_id) AS n
-    FROM event_reports
+    SELECT event, text_id, drug,
+           row_number() OVER (PARTITION BY event ORDER BY text_id, drug) AS n
+    FROM ties
 ),
--- at most `reports` of a drug's reports tie the pair, and at most `with_drug` of an event's have
--- the drug: the first that many plus $max_reports hold enough candidates
+-- a of a drug's ties are of the pair, and a of an event's: the first a + $max_reports hold enough
 drug_numbers AS (
-    SELECT pair, drug, event, drug_only, unnest(range(1, reports + $max_reports + 1)) AS n
+    SELECT pair, drug, event, drug_other_event, unnest(range(1, reports + $max_reports + 1)) AS n
     FROM listed
     WHERE enough_reports
 ),
 event_numbers AS (
-    SELECT pair, drug, event, event_only, unnest(range(1, with_drug + $max_reports + 1)) AS n
+    SELECT pair, drug, event, event_other_drug, unnest(range(1, reports + $max_reports + 1)) AS n
     FROM listed
     WHERE enough_reports
 ),
 shown AS (
-    SELECT l.pair, l.drug, l.event, t.text_id, 'both' AS cell, l.reports AS total
+    SELECT l.pair, 'both' AS cell, l.reports AS total, t.text_id,
+           t.drug AS tie_drug, t.event AS tie_event
     FROM ties AS t
     JOIN listed AS l USING (drug, event)
     QUALIFY row_number() OVER (PARTITION BY l.pair ORDER BY t.text_id) <= $max_reports
 
     UNION ALL
 
-    SELECT w.pair, w.drug, w.event, d.text_id, 'drug_only', w.drug_only
+    SELECT w.pair, 'drug_other', w.drug_other_event, d.text_id, d.drug, d.event
     FROM drug_numbers AS w
     JOIN numbered_drugs AS d USING (drug, n)
-    ANTI JOIN ties AS t ON t.text_id = d.text_id AND t.drug = w.drug AND t.event = w.event
-    QUALIFY row_number() OVER (PARTITION BY w.pair ORDER BY d.text_id) <= $max_reports
+    WHERE d.event <> w.event
+    QUALIFY row_number() OVER (PARTITION BY w.pair ORDER BY d.text_id, d.event) <= $max_reports
 
     UNION ALL
 
-    SELECT w.pair, w.drug, w.event, e.text_id, 'event_only', w.event_only
+    SELECT w.pair, 'event_other', w.event_other_drug, e.text_id, e.drug, e.event
     FROM event_numbers AS w
     JOIN numbered_events AS e USING (event, n)
-    ANTI JOIN drug_reports AS d ON d.text_id = e.text_id AND d.drug = w.drug
-    QUALIFY row_number() OVER (PARTITION BY w.pair ORDER BY e.text_id) <= $max_reports
+    WHERE e.drug <> w.drug
+    QUALIFY row_number() OVER (PARTITION BY w.pair ORDER BY e.text_id, e.drug) <= $max_reports
 ),
 counted AS (
-    SELECT *, count(*) OVER (PARTITION BY pair, cell) AS shown
+    SELECT *,
+           count(*) OVER (PARTITION BY pair, cell) AS shown,
+           row_number() OVER (PARTITION BY pair, text_id ORDER BY cell, tie_drug, tie_event) AS in_text
     FROM shown
 ),
--- the names to mark in each report of each pair
-wanted AS (
-    SELECT pair, cell, text_id, 'drug' AS side, drug AS name FROM counted
-    WHERE cell <> 'event_only'
-
-    UNION ALL
-
-    SELECT pair, cell, text_id, 'event', event FROM counted WHERE cell <> 'drug_only'
-
-    UNION ALL
-
-    SELECT c.pair, c.cell, c.text_id, 'event', t.event
-    FROM counted AS c
-    JOIN event_reports AS t USING (text_id)
-    WHERE c.cell = 'drug_only'
-
-    UNION ALL
-
-    SELECT c.pair, c.cell, c.text_id, 'drug', t.drug
-    FROM counted AS c
-    JOIN drug_reports AS t USING (text_id)
-    WHERE c.cell = 'event_only'
-),
-headings AS (
-    SELECT DISTINCT pair, cell, text_id, total,
-           drug || CASE WHEN cell = 'event_only' THEN ' ✗ · ' ELSE ' ✓ · ' END
-               || event || CASE WHEN cell = 'drug_only' THEN ' ✗ · ' ELSE ' ✓ · ' END
-               || shown || '/' || total AS heading
+ties_shown AS (
+    SELECT pair, cell, total, text_id, tie_drug, tie_event,
+           CASE WHEN in_text = 1 THEN text_id ELSE text_id || ' (' || in_text || ')' END AS report,
+           tie_drug || ' – ' || tie_event || ' · ' || shown || '/' || total AS heading
     FROM counted
+),
+-- the two names to mark for each tie
+wanted AS (
+    SELECT pair, cell, heading, total, report, text_id, 'drug' AS side, tie_drug AS name
+    FROM ties_shown
+
+    UNION ALL
+
+    SELECT pair, cell, heading, total, report, text_id, 'event', tie_event
+    FROM ties_shown
 ),
 places AS (
     SELECT text_id,
            'drug' AS side,
-           lower(trim(regexp_replace(translate(nfc_normalize(drug), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))) AS name,
+           lower(trim(regexp_replace(translate(nfc_normalize(regexp_replace(drug, '[\x{ad}\x{200b}-\x{200d}\x{2060}\x{feff}]', '', 'g')), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))) AS name,
            start_offset,
            end_offset,
            'drug' AS kind
@@ -135,7 +115,7 @@ places AS (
 
     SELECT text_id,
            'event',
-           lower(trim(regexp_replace(translate(nfc_normalize(event), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))),
+           lower(trim(regexp_replace(translate(nfc_normalize(regexp_replace(event, '[\x{ad}\x{200b}-\x{200d}\x{2060}\x{feff}]', '', 'g')), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))),
            start_offset,
            end_offset,
            lower(trim(regexp_replace(coalesce(assertion, ''), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g')))
@@ -147,17 +127,16 @@ texts AS (
 SELECT DISTINCT
        w.pair,
        w.cell,
-       h.heading,
-       h.total,
-       w.text_id,
+       w.heading,
+       w.total,
+       w.report,
        p.start_offset,
        p.end_offset,
        w.name AS label,
-       coalesce(p.kind, w.side) AS kind,
+       CASE WHEN w.side = 'drug' THEN 'drug:' || w.cell ELSE coalesce(p.kind, 'event') END AS kind,
        t.text
 FROM wanted AS w
-JOIN headings AS h ON h.pair = w.pair AND h.cell = w.cell AND h.text_id = w.text_id
 LEFT JOIN places AS p ON p.text_id = w.text_id AND p.side = w.side AND p.name = w.name
 LEFT JOIN texts AS t ON t.text_id = w.text_id
-ORDER BY w.pair, w.cell, w.text_id, p.start_offset NULLS LAST, p.end_offset NULLS LAST,
+ORDER BY w.pair, w.cell, w.report, p.start_offset NULLS LAST, p.end_offset NULLS LAST,
          label, kind

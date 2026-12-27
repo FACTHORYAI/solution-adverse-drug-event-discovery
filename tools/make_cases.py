@@ -3,7 +3,7 @@
 Every expected table is computed here, in plain Python, from the sample tables and from the rule
 each query states in its own comment. The SQL under test is never run by this script, and no
 table is read from DuckDB: the sample Parquet files go straight into Python rows through PyArrow.
-The 2x2 tables are counted report by report, not with the SQL's totals.
+The 2x2 tables are counted tie by tie, not with the SQL's totals.
 The rules on names are written again here, not imported from the package.
 
 Run from the repository root:
@@ -71,9 +71,14 @@ SPACES = re.compile(f"[{SPACE}]+")
 DASHES = str.maketrans("\u2010\u2011\u2012\u2013\u2014\u2015\u2212", "-------")
 
 
+ZERO_WIDTH = re.compile("[\xad\u200b\u200c\u200d\u2060\ufeff]")
+
+
 def spaced(value: str | None) -> str:
-    """NFC, every run of white space one space, trimmed: a name as written."""
-    return SPACES.sub(" ", unicodedata.normalize("NFC", value or "")).strip(" ")
+    """No zero-width characters, NFC, every run of white space one space, trimmed: a name as
+    written."""
+    text = unicodedata.normalize("NFC", ZERO_WIDTH.sub("", value or ""))
+    return SPACES.sub(" ", text).strip(" ")
 
 
 def norm(name: str | None) -> str:
@@ -100,15 +105,15 @@ def rows_of(tables: Tables, name: str) -> list[Row]:
     return [r for r in tables[name] if r["text_id"] is not None]
 
 
-def ties_of(tables: Tables, params: Row) -> dict[str, set[tuple[str, str]]]:
-    """text_id to the (drug, event) pairs its text ties in a mention of a counted kind: the
-    reports of the 2x2 tables."""
-    reports: dict[str, set[tuple[str, str]]] = {}
+def ties_of(tables: Tables, params: Row) -> list[tuple[str, str, str]]:
+    """Every (text_id, drug, event) a text ties in a mention of a counted kind, once: the units the
+    2x2 tables count."""
+    ties = set()
     for row in rows_of(tables, "event_mentions"):
         drug, event = norm(row["drug"]), norm(row["event"])
         if drug and event and counts(row["assertion"], params):
-            reports.setdefault(row["text_id"], set()).add((drug, event))
-    return reports
+            ties.add((row["text_id"], drug, event))
+    return sorted(ties)
 
 
 def texts_of(tables: Tables) -> dict[str, str]:
@@ -119,15 +124,11 @@ def texts_of(tables: Tables) -> dict[str, str]:
     return texts
 
 
-def cell_of(ties: set[tuple[str, str]], drug: str, event: str) -> str:
-    """Where one report stands in a pair's 2x2 table."""
-    if (drug, event) in ties:
-        return "both"
-    if any(d == drug for d, _ in ties):
-        return "drug_only"  # the event may be in this report too, tied to another drug
-    if any(e == event for _, e in ties):
-        return "event_only"
-    return "neither"
+def cell_of(tie: tuple[str, str, str], drug: str, event: str) -> str:
+    """Where one tie stands in a pair's 2x2 table."""
+    if tie[1] == drug:
+        return "both" if tie[2] == event else "drug_other"
+    return "event_other" if tie[2] == event else "other"
 
 
 def odds_ratio(a: int, b: int, c: int, d: int) -> tuple[float, float, float, bool]:
@@ -154,13 +155,14 @@ def lower_end(value: float) -> float:
 
 
 def drug_event_pairs(tables: Tables, params: Row) -> list[tuple]:
-    reports = ties_of(tables, params)
+    ties = ties_of(tables, params)
     rows = []
-    for drug, event in {tie for ties in reports.values() for tie in ties}:
-        found = Counter(cell_of(ties, drug, event) for ties in reports.values())
-        a, b, c, d = (found[cell] for cell in ("both", "drug_only", "event_only", "neither"))
+    for drug, event in {(d, e) for _, d, e in ties}:
+        found = Counter(cell_of(tie, drug, event) for tie in ties)
+        a, b, c, d = (found[cell] for cell in ("both", "drug_other", "event_other", "other"))
         enough = a >= max(params["min_reports"], 1)
-        ror = low = high = above = half = None
+        ror = low = high = above = None
+        half = False
         if enough:
             ratio, lower, upper, half = odds_ratio(a, b, c, d)
             ror, low, high = two_places(ratio), lower_end(lower), two_places(upper)
@@ -170,7 +172,7 @@ def drug_event_pairs(tables: Tables, params: Row) -> list[tuple]:
         if params["only_above"] and not above:
             continue
         pair = f"{drug} \u2013 {event}"
-        row = (pair, drug, event, a, b, c, d, len(reports), ror, low, high, enough, above, half)
+        row = (pair, drug, event, a, b, c, d, len(ties), ror, low, high, enough, above, half)
         rows.append(row)
     rows.sort(key=lambda r: (r[9] is None, -(r[9] or 0), -r[3], r[1], r[2]))
     return rows
@@ -181,7 +183,7 @@ def null_last(value: Any) -> tuple[bool, Any]:
 
 
 def pair_evidence(tables: Tables, params: Row) -> list[tuple]:
-    reports = ties_of(tables, params)
+    ties = ties_of(tables, params)
     texts = texts_of(tables)
     places: dict[tuple[str, str, str], list[tuple]] = {}
     for r in tables["drug_mentions"]:
@@ -192,44 +194,40 @@ def pair_evidence(tables: Tables, params: Row) -> list[tuple]:
         place = (r["start_offset"], r["end_offset"], kind_of(r["assertion"]))
         places.setdefault(key, []).append(place)
 
-    of_drug: dict[str, list[str]] = {}
-    of_event: dict[str, list[str]] = {}
-    for text_id in sorted(reports):
-        for drug in {d for d, _ in reports[text_id]}:
-            of_drug.setdefault(drug, []).append(text_id)
-        for event in {e for _, e in reports[text_id]}:
-            of_event.setdefault(event, []).append(text_id)
+    of_drug: dict[str, list[tuple]] = {}
+    of_event: dict[str, list[tuple]] = {}
+    for tie in ties:  # sorted by text_id, then drug and event
+        of_drug.setdefault(tie[1], []).append(tie)
+        of_event.setdefault(tie[2], []).append(tie)
 
     rows = set()
     for listed in tables["pairs"]:
         pair, drug, event = listed["pair"], listed["drug"], listed["event"]
-        cells: dict[str, list[str]] = {"both": [], "drug_only": [], "event_only": []}
-        for text_id in sorted(set(of_drug.get(drug, [])) | set(of_event.get(event, []))):
-            cells[cell_of(reports[text_id], drug, event)].append(text_id)
+        cells = {
+            "both": [t for t in of_drug.get(drug, []) if cell_of(t, drug, event) == "both"],
+            "drug_other": [
+                t for t in of_drug.get(drug, []) if cell_of(t, drug, event) == "drug_other"
+            ],
+            "event_other": [
+                t for t in of_event.get(event, []) if cell_of(t, drug, event) == "event_other"
+            ],
+        }
+        seen: Counter = Counter()
         for cell, members in cells.items():
             if cell != "both" and not listed["enough_reports"]:
                 continue
             shown = members[: params["max_reports"]]
-            marks = {
-                "both": (" \u2713 \u00b7 ", " \u2713 \u00b7 "),
-                "drug_only": (" \u2713 \u00b7 ", " \u2717 \u00b7 "),
-                "event_only": (" \u2717 \u00b7 ", " \u2713 \u00b7 "),
-            }[cell]
-            heading = f"{drug}{marks[0]}{event}{marks[1]}{len(shown)}/{len(members)}"
-            for text_id in shown:
-                wanted = set()
-                if cell != "event_only":
-                    wanted.add(("drug", drug))
-                if cell != "drug_only":
-                    wanted.add(("event", event))
-                if cell == "drug_only":
-                    wanted |= {("event", e) for _, e in reports[text_id]}
-                if cell == "event_only":
-                    wanted |= {("drug", d) for d, _ in reports[text_id]}
-                for side, name in wanted:
+            for text_id, tie_drug, tie_event in shown:
+                seen[text_id] += 1
+                again = seen[text_id]
+                report = text_id if again == 1 else f"{text_id} ({again})"
+                heading = f"{tie_drug} \u2013 {tie_event} \u00b7 {len(shown)}/{len(members)}"
+                for side, name in (("drug", tie_drug), ("event", tie_event)):
                     for start, end, kind in places.get((text_id, side, name), [(None, None, side)]):
+                        if side == "drug":
+                            kind = f"drug:{cell}"
                         rows.add(
-                            (pair, cell, heading, len(members), text_id, start, end, name, kind,
+                            (pair, cell, heading, len(members), report, start, end, name, kind,
                              texts.get(text_id))
                         )  # fmt: skip
     return sorted(
@@ -301,20 +299,23 @@ def connections(tables: Tables, params: Row) -> list[tuple]:
         for p in tables["pairs"]
         if p["above_expected"]
     ]
-    strength: dict[str, float] = {}
+    highest: dict[str, float] = {}
     for line in lines:
         for node in (line[0], line[3]):
-            strength[node] = max(line[7], strength.get(node, line[7]))
-    kept = set(sorted(strength, key=lambda n: (-strength[n], n))[: params["max_nodes"]])
-    rows = [(*line, len(strength)) for line in lines if line[0] in kept and line[3] in kept]
+            highest[node] = max(line[7], highest.get(node, line[7]))
+    kept = set(sorted(highest, key=lambda n: (-highest[n], n))[: params["max_nodes"]])
+    rows = [(*line, len(highest)) for line in lines if line[0] in kept and line[3] in kept]
     return sorted(rows, key=lambda r: (-r[7], -r[6], r[0], r[3]))
 
 
 def counted_reports(tables: Tables, params: Row) -> list[tuple]:
     texts = texts_of(tables)
+    tied: dict[str, list[tuple[str, str]]] = {}
+    for text_id, drug, event in ties_of(tables, params):
+        tied.setdefault(text_id, []).append((drug, event))
     return [
-        (text_id, sorted({d for d, _ in ties}), sorted({e for _, e in ties}), texts.get(text_id))
-        for text_id, ties in sorted(ties_of(tables, params).items())
+        (text_id, [f"{d} \u2013 {e}" for d, e in sorted(pairs)], texts.get(text_id))
+        for text_id, pairs in sorted(tied.items())
     ]
 
 

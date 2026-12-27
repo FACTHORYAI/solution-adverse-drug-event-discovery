@@ -25,10 +25,7 @@ def switch(name: str, always: str) -> str:
 CHANGES: dict[str, tuple[str, str]] = {
     "0.5 replaced by 0": ("THEN 0.5::DOUBLE", "THEN 0::DOUBLE"),
     "0.5 replaced by 1": ("THEN 0.5::DOUBLE", "THEN 1::DOUBLE"),
-    "half_added always false": (
-        "CASE WHEN enough THEN zero_cell END AS half_added",
-        "CASE WHEN enough THEN false END AS half_added",
-    ),
+    "half_added always false": ("enough AND zero_cell AS half_added", "false AS half_added"),
     **{
         f"{name} always {state}": (f"${name}", switch(name, state))
         for name in ("include_drug_unsure", "include_uncertain")
@@ -49,30 +46,50 @@ CHANGES: dict[str, tuple[str, str]] = {
     ),
     "denied counted": ("ELSE false\n", "ELSE true\n"),
     "only_above ignored": ("NOT $only_above", "NOT ($only_above AND false)"),
-    "drug filter ignored": ("nfc_normalize($drug)", "nfc_normalize(left($drug, 0))"),
-    "event filter ignored": ("nfc_normalize($event)", "nfc_normalize(left($event, 0))"),
+    "drug filter ignored": (
+        "nfc_normalize(regexp_replace($drug,",
+        "nfc_normalize(regexp_replace(left($drug, 0),",
+    ),
+    "event filter ignored": (
+        "nfc_normalize(regexp_replace($event,",
+        "nfc_normalize(regexp_replace(left($event, 0),",
+    ),
     "min_reports ignored": ("greatest($min_reports, 1)", "greatest($min_reports * 0 + 3, 1)"),
     "no limit on the texts of a cell": ("<= $max_reports", "<= $max_reports + 1000000"),
-    "uncounted reports in the event totals": (
-        "SELECT DISTINCT text_id, event FROM ties",
-        "SELECT DISTINCT text_id, event FROM noted WHERE event <> ''",
+    "drug counts over mentions that are not counted": (
+        "SELECT drug, count(*) AS n FROM ties",
+        "SELECT drug, count(*) AS n FROM noted",
     ),
-    "uncounted reports in the drug totals": (
-        "SELECT DISTINCT text_id, drug FROM ties",
-        "SELECT DISTINCT text_id, drug FROM noted WHERE drug <> ''",
+    "event counts over mentions that are not counted": (
+        "SELECT event, count(*) AS n FROM ties",
+        "SELECT event, count(*) AS n FROM noted",
     ),
-    "uncounted reports in the total": (
-        "SELECT count(DISTINCT text_id) AS reports FROM ties",
-        "SELECT count(DISTINCT text_id) AS reports FROM noted",
+    "all pairs counted over mentions that are not counted": (
+        "SELECT count(*) AS n FROM ties",
+        "SELECT count(*) AS n FROM noted",
+    ),
+    "drug counted in texts, not pairs": (
+        "SELECT drug, count(*) AS n FROM ties",
+        "SELECT drug, count(DISTINCT text_id) AS n FROM ties",
+    ),
+    "event counted in texts, not pairs": (
+        "SELECT event, count(*) AS n FROM ties",
+        "SELECT event, count(DISTINCT text_id) AS n FROM ties",
+    ),
+    "all counted in texts, not pairs": (
+        "SELECT count(*) AS n FROM ties",
+        "SELECT count(DISTINCT text_id) AS n FROM ties",
+    ),
+    "a pair counted once per mention": (
+        "SELECT DISTINCT text_id, drug, event\n",
+        "SELECT text_id, drug, event\n",
     ),
     "drugs and events of a text crossed": (
         "FROM noted\n    WHERE drug <> '' AND event <> '' AND",
         CROSSED,
     ),
-    "a report with both counted as event without drug": (
-        "e.reports - n.reports AS event_only",
-        "e.reports - t.reports AS event_only",
-    ),
+    "the pair's own event among the others": ("WHERE d.event <> w.event", "WHERE true"),
+    "the pair's own drug among the others": ("WHERE e.drug <> w.drug", "WHERE true"),
     "a denial makes a graph link": ("AND assertion <> 'denied'", ""),
 }
 

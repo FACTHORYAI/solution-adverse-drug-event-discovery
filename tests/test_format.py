@@ -294,8 +294,10 @@ def test_every_query_compares_names_and_kinds_the_same_way(name: str) -> None:
     space = re.escape(r"[\t\n\x0b\f\r\x{85}\p{Z}]+")
     dashes = "\u2010\u2011\u2012\u2013\u2014\u2015\u2212"
     what = r"(?:\$?\w+|coalesce\(drug, ''\))"
+    unseen = re.escape(r"[\x{ad}\x{200b}-\x{200d}\x{2060}\x{feff}]")
     named = re.compile(
-        rf"lower\(trim\(regexp_replace\(translate\(nfc_normalize\({what}\), "
+        rf"lower\(trim\(regexp_replace\(translate\(nfc_normalize\("
+        rf"regexp_replace\({what}, '{unseen}', '', 'g'\)\), "
         rf"'{dashes}', '-------'\), '{space}', ' ', 'g'\)\)\)"
     )
     kind = re.compile(

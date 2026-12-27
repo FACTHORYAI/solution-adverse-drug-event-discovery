@@ -4,18 +4,18 @@ This solution reads short texts about medicines, such as forum posts and call no
 
 ## What it answers
 
-Is an adverse event reported with a drug more often than with the other drugs in the same texts? And did someone experience the event, or was it only feared, unclear or denied? The app lists each drug and event with its reporting odds ratio (ROR), shows the four counts behind it, and shows texts with the drug and the event marked.
+Is an adverse event reported with a drug more often than with all other drugs? And did someone experience the event, or was it only feared, unclear or denied? The app lists each drug and event with its reporting odds ratio (ROR), shows the four counts behind it, and shows texts with the drug and the event marked.
 
 ## How the ratio is counted
 
-- One report is one text. A drug and an event count together only where the text ties this drug to this event. Two people in one text, each with a drug and an event, are not crossed. An event the text ties to no drug counts nowhere.
+- A pair is counted once for each text that ties its drug to its event. A text that ties two pairs counts once for each. A text that names a drug and an event without tying them counts nothing for that pair.
 - Experienced events count, whether the writer or another person had them. An event that happened while the drug is only suspected counts too, unless you leave it out. Unclear, feared, asked-about and conditional events count only when you choose them. Denied events never count.
-- The reports are the texts with at least one such tie. For a drug and an event they are divided into four: those that tie the two (a), the others with this drug (b), those with this event and without this drug (c), and the rest (d).
+- For a drug and an event, the counted pairs are divided into four: this pair (a), this drug with another event (b), this event with another drug (c), and all other pairs (d). Each drug's counts are so compared with those of all other drugs.
 - The ROR is (a × d) divided by (b × c). 1 means no difference.
-- Its 95 % confidence interval is computed on the logarithm of the ratio. “Above expected” means that the whole interval is above 1.
+- Its 95 % confidence interval is computed on the logarithm of the ratio. It is the range of ratios the counts allow. “Above expected” means that the whole interval is above 1.
 - Where one of the four counts is 0, 0.5 is added to each, and the table marks the pair with “Zero cell”. Such a ratio is unstable.
-- A pair with fewer reports than the minimum, 3 by default, has no ratio.
-- Many pairs are tested at once, so some stand above expected by chance.
+- A pair tied by fewer texts than the minimum, 3 by default, has no ratio.
+- The interval takes the counted pairs as independent; where one text ties several, it is somewhat too narrow. Many pairs are tested at once, so some stand above expected by chance.
 - The method is described in Rothman, Lanes and Sacks, Pharmacoepidemiology and Drug Safety 13 (2004), 519–523.
 
 ## What it runs on

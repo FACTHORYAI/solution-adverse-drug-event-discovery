@@ -4,7 +4,7 @@
 id = "com.facthory.adverse_drug_event_discovery"
 title = "Adverse Drug Event Discovery"
 title_de = "Unerwünschte Arzneimittelereignisse"
-version = "0.3.0"
+version = "0.4.0"
 contract = "3"
 packs = ["healthcare"]
 schema = "adverse_drug_event_discovery"
@@ -120,10 +120,10 @@ columns = [
   { name = "drug", type = "VARCHAR" },
   { name = "event", type = "VARCHAR" },
   { name = "reports", type = "BIGINT" },
-  { name = "drug_only", type = "BIGINT" },
-  { name = "event_only", type = "BIGINT" },
-  { name = "neither", type = "BIGINT" },
-  { name = "total", type = "BIGINT" },
+  { name = "drug_other_event", type = "BIGINT" },
+  { name = "event_other_drug", type = "BIGINT" },
+  { name = "other_pairs", type = "BIGINT" },
+  { name = "all_pairs", type = "BIGINT" },
   { name = "ror", type = "DOUBLE" },
   { name = "ror_low", type = "DOUBLE" },
   { name = "ror_high", type = "DOUBLE" },
@@ -142,15 +142,15 @@ params = [
 
 [[query]]
 name = "mention_kinds"
-title = "Event mentions by status"
-title_de = "Nennungen von Ereignissen nach Status"
+title = "Event mentions by how they are reported"
+title_de = "Nennungen von Ereignissen nach Art der Meldung"
 sql = "src/adverse_drug_event_discovery/sql/mention_kinds.sql"
 reads = ["event_mentions"]
 answer = "kinds"
 ordered = true
 aggregated = true
 columns = [
-  { name = "status", type = "VARCHAR" },
+  { name = "how_reported", type = "VARCHAR" },
   { name = "mentions", type = "BIGINT" },
   { name = "texts", type = "BIGINT" },
   { name = "counted", type = "BOOLEAN" },
@@ -171,7 +171,7 @@ reads = ["event_mentions", "reports"]
 answer = "mentions"
 ordered = true
 columns = [
-  { name = "status", type = "VARCHAR" },
+  { name = "how_reported", type = "VARCHAR" },
   { name = "text_id", type = "VARCHAR" },
   { name = "start_offset", type = "INTEGER" },
   { name = "end_offset", type = "INTEGER" },
@@ -185,16 +185,15 @@ params = [
 
 [[query]]
 name = "counted_reports"
-title = "The reports the 2x2 tables count"
-title_de = "Die Meldungen, die die Vierfeldertafeln zählen"
+title = "The reports the pairs are counted from"
+title_de = "Die Meldungen, aus denen die Paare gezählt werden"
 sql = "src/adverse_drug_event_discovery/sql/counted_reports.sql"
 reads = ["event_mentions", "reports"]
 answer = "counted_reports"
 ordered = true
 columns = [
   { name = "text_id", type = "VARCHAR" },
-  { name = "drugs", type = "VARCHAR[]" },
-  { name = "events", type = "VARCHAR[]" },
+  { name = "pairs", type = "VARCHAR[]" },
   { name = "text", type = "VARCHAR" },
 ]
 params = [
@@ -258,7 +257,7 @@ columns = [
   { name = "cell", type = "VARCHAR" },
   { name = "heading", type = "VARCHAR" },
   { name = "total", type = "BIGINT" },
-  { name = "text_id", type = "VARCHAR" },
+  { name = "report", type = "VARCHAR" },
   { name = "start_offset", type = "INTEGER" },
   { name = "end_offset", type = "INTEGER" },
   { name = "label", type = "VARCHAR" },
@@ -373,16 +372,22 @@ title_de = "Gemeinsam berichtet"
 reads = ["pairs"]
 
 [[app.section]]
+name = "behind"
+title = "Behind the pair you pick"
+title_de = "Zum gewählten Paar"
+reads = ["pairs", "pair_evidence"]
+
+[[app.section]]
 name = "criteria"
 title = "Criteria"
 title_de = "Kriterien"
 reads = []
 
 [[app.section]]
-name = "behind"
-title = "Behind the pair you pick"
-title_de = "Zum gewählten Paar"
-reads = ["pairs", "pair_evidence"]
+name = "reading"
+title = "How the ratio is counted"
+title_de = "So wird die ROR gezählt"
+reads = []
 
 [[app.section]]
 name = "kinds"
@@ -413,12 +418,12 @@ params = { only_above = true }
 keep = "above_expected"
 
 [[story.chart]]
-title = "ROR of the pairs reported more often than expected"
-title_de = "ROR der häufiger als erwartet berichteten Paare"
+title = "Lower limit of the ROR's 95 % confidence interval, pairs above expected"
+title_de = "Untere Grenze des 95-%-Konfidenzintervalls der ROR, Paare über Erwartung"
 from = "above_expected"
 kind = "bar"
 x = "pair"
-y = "ror"
+y = "ror_low"
 
 # Cases: the sample tables in, an expected table out. The expected files are written by
 # tools/make_cases.py from independent Python logic, not by running the SQL.
@@ -482,6 +487,12 @@ name = "pairs_two_people_second"
 query = "drug_event_pairs"
 params = { event = "metallic taste", min_reports = 1 }
 expected = "cases/pairs_two_people_second.parquet"
+
+[[case]]
+name = "pairs_shared_texts"
+query = "drug_event_pairs"
+params = { drug = "amlodipine", event = "swollen ankles" }
+expected = "cases/pairs_shared_texts.parquet"
 
 [[case]]
 name = "mention_kinds_all"

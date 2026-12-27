@@ -6,8 +6,8 @@
 -- the text (for a denied event, the drug the denial is about), $event those whose event does.
 WITH noted AS (
     SELECT text_id,
-           lower(trim(regexp_replace(translate(nfc_normalize(event), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))) AS event,
-           lower(trim(regexp_replace(translate(nfc_normalize(coalesce(drug, '')), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))) AS drug,
+           lower(trim(regexp_replace(translate(nfc_normalize(regexp_replace(event, '[\x{ad}\x{200b}-\x{200d}\x{2060}\x{feff}]', '', 'g')), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))) AS event,
+           lower(trim(regexp_replace(translate(nfc_normalize(regexp_replace(coalesce(drug, ''), '[\x{ad}\x{200b}-\x{200d}\x{2060}\x{feff}]', '', 'g')), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))) AS drug,
            lower(trim(regexp_replace(coalesce(assertion, ''), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))) AS assertion,
            start_offset,
            end_offset
@@ -19,10 +19,10 @@ mentions AS (
     FROM noted
     WHERE event <> ''
     GROUP BY ALL
-    HAVING bool_or(contains(drug, lower(trim(regexp_replace(translate(nfc_normalize($drug), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g')))))
-       AND bool_or(contains(event, lower(trim(regexp_replace(translate(nfc_normalize($event), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g')))))
+    HAVING bool_or(contains(drug, lower(trim(regexp_replace(translate(nfc_normalize(regexp_replace($drug, '[\x{ad}\x{200b}-\x{200d}\x{2060}\x{feff}]', '', 'g')), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g')))))
+       AND bool_or(contains(event, lower(trim(regexp_replace(translate(nfc_normalize(regexp_replace($event, '[\x{ad}\x{200b}-\x{200d}\x{2060}\x{feff}]', '', 'g')), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g')))))
 )
-SELECT assertion AS status,
+SELECT assertion AS how_reported,
        count(*) AS mentions,
        count(DISTINCT text_id) AS texts,
        CASE assertion

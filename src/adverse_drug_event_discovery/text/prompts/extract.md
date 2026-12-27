@@ -8,10 +8,10 @@ one JSON object that follows the schema, and no prose.
 - `events`: one entry for each adverse-event mention, with:
   - `name`: the event, written as in the text.
   - `assertion`, one of:
-    - `experienced`: the writer or another person has or had it, and the text blames the drug or
-      says nothing against it.
-    - `experienced_drug_unsure`: it happened, and the drug is only suspected: the writer is not
-      sure, wonders, or cannot tell which of two drugs it was.
+    - `experienced`: it happened, to the writer or to another person. This says only that it
+      happened; whether a drug is tied to it, `drugs` alone says.
+    - `experienced_drug_unsure`: it happened, and the drug it is tied to is only suspected: the
+      writer is not sure, wonders, or cannot tell which of two drugs it was.
     - `unclear_if_happened`: the text is not sure that it happened at all.
     - `feared_or_asked`: it is feared, asked about, or read about.
     - `conditional`: it would happen only under a condition.
@@ -20,6 +20,9 @@ one JSON object that follows the schema, and no prose.
     tell them apart. Give none when it ties it to no drug, or says the drug is not the cause. For a
     denied event, give the drug the denial is about: "the warfarin has not caused hair loss" denies
     hair loss for warfarin.
+
+For example, "The sunburn is not from the Xanax, that was the beach" gives the drug Xanax and the
+event sunburn with `"assertion": "experienced"` and `"drugs": []`.
 
 Never tie an event to a drug only because both are in the text. A text with no drug and no event
 gives `{"drugs": [], "events": []}`.

@@ -15,15 +15,17 @@ ASSERTION_KINDS = (
     "denied",
 )
 
+# soft hyphen, zero-width space and joiners, word joiner, byte order mark: removed
+_ZERO_WIDTH = re.compile("[\xad\u200b-\u200d\u2060\ufeff]")
 # every dash is a hyphen, and these are the characters Unicode calls white space
 _DASHES = str.maketrans(dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212", "-"))
 _SPACE = re.compile("[\t\n\x0b\x0c\r \x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+")
 
 
 def normalise(name: str) -> str:
-    """A drug or event name as every query compares it: NFC, every dash a hyphen, every run of
-    white space one space, trimmed, lower-cased."""
-    text = unicodedata.normalize("NFC", name).translate(_DASHES)
+    """A drug or event name as every query compares it: no zero-width characters, NFC, every dash
+    a hyphen, every run of white space one space, trimmed, lower-cased."""
+    text = unicodedata.normalize("NFC", _ZERO_WIDTH.sub("", name)).translate(_DASHES)
     # one character at a time, as DuckDB lowers: no context rules, one character for one
     return "".join(c.lower()[0] for c in _SPACE.sub(" ", text).strip(" "))
 

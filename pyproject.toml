@@ -1,6 +1,6 @@
 [project]
 name = "adverse_drug_event_discovery"
-version = "0.3.0"
+version = "0.4.0"
 description = "Find which drugs and adverse events are reported together in short texts more often than expected, as tables in Facthory."
 readme = "README.md"
 license = "Apache-2.0"

@@ -6,6 +6,8 @@ come from neither the SQL nor tools/make_cases.py.
 
 from __future__ import annotations
 
+import random
+from collections import Counter
 from typing import Any
 
 import pyarrow as pa
@@ -71,7 +73,12 @@ def pairs(tables: dict[str, pa.Table], **given: Any) -> dict[tuple[str, str], di
 
 
 def cells(row: dict) -> tuple[int, int, int, int]:
-    return row["reports"], row["drug_only"], row["event_only"], row["neither"]
+    return (
+        row["reports"],
+        row["drug_other_event"],
+        row["event_other_drug"],
+        row["other_pairs"],
+    )
 
 
 def tied(drug: str, event: str, times: int) -> list[tuple]:
@@ -79,7 +86,7 @@ def tied(drug: str, event: str, times: int) -> list[tuple]:
 
 
 def table_of(a: int, b: int, c: int, d: int) -> dict[str, pa.Table]:
-    """Reports whose 2x2 table for drug x and event y is a, b, c, d."""
+    """One tie to a text, so that the 2x2 table for drug x and event y is a, b, c, d."""
     return mentions(*tied("x", "y", a), *tied("x", "z", b), *tied("w", "y", c), *tied("w", "z", d))
 
 
@@ -90,7 +97,7 @@ def test_the_ratio_and_its_interval() -> None:
     # a = 4, b = 2, c = 3, d = 11: ROR = 4 * 11 / (2 * 3) = 7.33; sqrt(1/4 + 1/2 + 1/3 + 1/11) =
     # 1.0836, times 1.95996 = 2.1239; exp(ln 7.3333 -/+ 2.1239) = 0.877 and 61.33
     row = pairs(table_of(4, 2, 3, 11))[("x", "y")]
-    assert cells(row) == (4, 2, 3, 11) and row["total"] == 20
+    assert cells(row) == (4, 2, 3, 11) and row["all_pairs"] == 20
     assert (row["ror"], row["ror_low"], row["ror_high"]) == (7.33, 0.88, 61.33)
     assert row["enough_reports"] is True
     assert row["above_expected"] is False  # the interval reaches below 1
@@ -102,7 +109,7 @@ def test_a_pair_with_too_few_reports_says_so() -> None:
     row = pairs(tables)[("x", "y")]
     assert row["reports"] == 2 and row["enough_reports"] is False
     assert (row["ror"], row["ror_low"], row["ror_high"]) == (None,) * 3
-    assert (row["above_expected"], row["half_added"]) == (None, None)
+    assert (row["above_expected"], row["half_added"]) == (None, False)
     assert pairs(tables, min_reports=2)[("x", "y")]["ror"] is not None
 
 
@@ -156,14 +163,86 @@ def test_an_event_tied_to_no_drug_is_in_no_cell() -> None:
     assert cells(found[("w", "headache")]) == (2, 10, 0, 3)  # nothing in c: the three are in d
     # a text whose only counted event has no drug is no report
     alone = mentions((None, "t", "experienced"), *tied("x", "y", 1))
-    assert pairs(alone)[("x", "y")]["total"] == 1
+    assert pairs(alone)[("x", "y")]["all_pairs"] == 1
 
 
-def test_a_report_with_drug_and_event_each_tied_elsewhere_counts_as_the_drug_without_it() -> None:
-    crossed = [("x", "z", "experienced"), ("w", "y", "experienced")]
-    row = pairs(mentions(*tied("x", "y", 3), crossed, *tied("w", "z", 4)))[("x", "y")]
-    assert cells(row) == (3, 1, 0, 4)  # in b, not in c as well: the four add up
-    assert sum(cells(row)) == row["total"] == 8
+def test_a_text_that_ties_two_pairs_counts_once_for_each() -> None:
+    shared = [("x", "z", "experienced"), ("w", "y", "experienced")]
+    row = pairs(mentions(*tied("x", "y", 3), shared, *tied("w", "z", 4)))[("x", "y")]
+    assert cells(row) == (3, 1, 1, 4)  # x with z in b, w with y in c
+    assert sum(cells(row)) == row["all_pairs"] == 9
+
+
+def whole_table(tables: dict[str, pa.Table], **given: Any) -> list[tuple]:
+    return rows(run("drug_event_pairs", tables, given))
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_how_ties_are_spread_over_texts_changes_nothing(seed: int) -> None:
+    """The same ties, one to a text or several, give the same table."""
+    rng = random.Random(seed)
+    drugs, events = ["a", "b", "c", "d"], ["u", "v", "w"]
+    ties = [
+        (rng.choice(drugs), rng.choice(events), rng.choice(KINDS[:2]))
+        for _ in range(rng.randint(5, 60))
+    ]
+    texts: list[list[tuple]] = []
+    for tie in ties:  # join a text that does not tie this pair yet, or start one
+        open_to = [t for t in texts if tie[:2] not in {other[:2] for other in t}]
+        if open_to and rng.random() < 0.7:
+            rng.choice(open_to).append(tie)
+        else:
+            texts.append([tie])
+    assert max(len(text) for text in texts) > 1
+    alone = whole_table(mentions(*ties), min_reports=1)
+    assert whole_table(mentions(*texts), min_reports=1) == alone
+
+
+def by_texts(events: list[dict], drug: str, event: str) -> tuple[int, int, int, int]:
+    """The 2x2 table as counting texts gave it: what a shared text does to it."""
+    reports: dict[str, set[tuple[str, str]]] = {}
+    for r in events:
+        if r["drug"] and r["assertion"] in ("experienced", "experienced_drug_unsure"):
+            reports.setdefault(r["text_id"], set()).add((r["drug"].lower(), r["event"].lower()))
+    a = sum((drug, event) in ties for ties in reports.values())
+    b = sum((drug, event) not in ties and any(d == drug for d, _ in ties)
+            for ties in reports.values())  # fmt: skip
+    c = sum(all(d != drug for d, _ in ties) and any(e == event for _, e in ties)
+            for ties in reports.values())  # fmt: skip
+    return a, b, c, len(reports) - a - b - c
+
+
+def test_shared_texts_do_not_raise_a_ratio() -> None:
+    # ten texts that each tie lisinopril to a cough and metformin to nausea
+    both = [("lisinopril", "cough", "experienced"), ("metformin", "nausea", "experienced")]
+    around = (
+        tied("metformin", "cough", 3)
+        + tied("lisinopril", "nausea", 3)
+        + tied("other", "cough", 20)
+        + tied("other", "rash", 60)
+    )
+    shared = mentions(*[both] * 10, *around)
+    apart = mentions(*[tie for tie in both for _ in range(10)], *around)
+    assert whole_table(shared) == whole_table(apart)
+    row = pairs(shared)[("metformin", "cough")]
+    assert cells(row) == (3, 10, 30, 63)
+    assert by_texts(shared["event_mentions"].to_pylist(), "metformin", "cough") == (3, 10, 20, 63)
+
+
+def test_the_case_with_shared_texts_differs_from_counting_texts() -> None:
+    events = samples()["event_mentions"].to_pylist()
+    found = pq.read_table(REPO / "cases" / "pairs_shared_texts.parquet").to_pylist()
+    (row,) = found
+    assert row["ror"] is not None
+    assert cells(row) != by_texts(events, "amlodipine", "swollen ankles")
+
+
+def test_a_text_that_names_a_pair_twice_counts_it_once() -> None:
+    events = samples()["event_mentions"].to_pylist()
+    mentioned = Counter((r["text_id"], r["drug"], r["event"].lower()) for r in events if r["drug"])
+    assert max(mentioned.values()) == 2
+    kept = run("counted_reports", samples()).to_pylist()
+    assert all(len(r["pairs"]) == len(set(r["pairs"])) for r in kept)
 
 
 # --- which mentions count -----------------------------------------------------------------
@@ -195,7 +274,7 @@ def test_a_denied_or_unknown_kind_is_never_counted(kind: str) -> None:
 
 def test_mention_kinds_counts_every_kind_and_says_which_are_counted() -> None:
     answer = run("mention_kinds", one_of_each_kind()).to_pylist()
-    assert [r["status"] for r in answer] == KINDS
+    assert [r["how_reported"] for r in answer] == KINDS
     assert [r["mentions"] for r in answer] == [1] * 6
     assert [r["counted"] for r in answer] == [True, True, False, False, False, False]
 
@@ -204,7 +283,9 @@ def test_a_denial_is_found_under_the_drug_it_is_about() -> None:
     text = "Caller says the warfarin has not caused hair loss; no side effects reported."
     found = run("mention_evidence", samples(), {"drug": "warfarin"}).to_pylist()
     denial = [r for r in found if r["text"] == text]
-    assert [(r["status"], r["label"]) for r in denial] == [("denied", "hair loss \u2013 warfarin")]
+    assert [(r["how_reported"], r["label"]) for r in denial] == [
+        ("denied", "hair loss \u2013 warfarin")
+    ]
     edges = run("build_graph_edges", mentions(("x", "y", "denied"))).to_pylist()
     assert [e["relationship"] for e in edges] == ["ASSERTION"]  # a denial is no link
 
@@ -215,20 +296,20 @@ def test_a_denial_is_found_under_the_drug_it_is_about() -> None:
 def test_names_are_compared_the_same_way_in_every_query() -> None:
     tables = mentions(
         ("Zyrtec", "Dry Mouth", "experienced"),
-        ("zyrtec", "dry\u00a0 mouth", "experienced"),
+        ("zyr\u200btec", "dry\u00a0 mou\u00adth", "experienced"),
         (" ZYRTEC\t", "dry mouth\n", "Experienced\r\n"),
     )
     everything = run_analysis(tables=tables)
     pair = everything["pairs"].to_pylist()
     assert [(r["drug"], r["event"], r["reports"]) for r in pair] == [("zyrtec", "dry mouth", 3)]
     assert everything["mention_kinds"].to_pylist() == [
-        {"status": "experienced", "mentions": 3, "texts": 3, "counted": True}
+        {"how_reported": "experienced", "mentions": 3, "texts": 3, "counted": True}
     ]
     assert {r["label"] for r in everything["pair_evidence"].to_pylist()} == {"zyrtec", "dry mouth"}
     labels = {r["label"] for r in everything["mention_evidence"].to_pylist()}
     assert labels == {"dry mouth \u2013 zyrtec"}
     reports = everything["counted_reports"].to_pylist()
-    assert [(r["drugs"], r["events"]) for r in reports] == [(["zyrtec"], ["dry mouth"])] * 3
+    assert [r["pairs"] for r in reports] == [["zyrtec \u2013 dry mouth"]] * 3
     nodes = run("build_graph_nodes", tables).column("node_id").to_pylist()
     assert nodes == ["ADE:dry mouth", "Drug:zyrtec"]
     for given in ({"drug": "ZYR"}, {"event": "Dry\u00a0 Mouth"}):
@@ -243,6 +324,8 @@ def test_composed_and_decomposed_letters_and_every_dash_are_one_name() -> None:
         ("L\u00e9vothyrox", "self-harm", "experienced"),
     )
     assert set(pairs(tables)) == {("l\u00e9vothyrox", "self-harm")}
+    spread = mentions(("\ufeffx", "\u2060y\u200d", "experienced"), ("x", "y", "experienced"))
+    assert set(pairs(spread)) == {("x", "y")}
 
 
 def test_two_pairs_never_share_a_displayed_name() -> None:
@@ -272,7 +355,8 @@ def test_a_text_id_given_twice_is_one_report_with_one_text() -> None:
     assert kept["pairs"].to_pylist()[0]["reports"] == 3
     for name in ("pair_evidence", "mention_evidence", "counted_reports"):
         found = kept[name].to_pylist()
-        assert len(found) == len({r["text_id"] for r in found}) * (2 if "pair" in name else 1)
+        ids = {r.get("text_id", r.get("report")) for r in found}
+        assert len(found) == len(ids) * (2 if "pair" in name else 1)
         assert {r["text"] for r in found} == {"a report"}, name
 
 
@@ -318,36 +402,39 @@ def analysis(request: pytest.FixtureRequest) -> tuple[dict, dict[str, list[dict]
     return request.param, {name: table.to_pylist() for name, table in kept.items()}
 
 
-def test_each_pair_has_the_first_texts_of_each_group_and_says_how_many_there_are(analysis) -> None:
-    _, kept = analysis
-    shown: dict[tuple[str, str], set[str]] = {}
+def test_each_pair_has_the_first_ties_of_each_group_and_says_how_many_there_are(analysis) -> None:
+    criteria, kept = analysis
+    rules = independent_rules()
+    given = values("drug_event_pairs", criteria)
+    ties = rules.ties_of(rules.read_tables(MANIFEST), given)
+    marked: dict[tuple[str, str, str], dict[str, str]] = {}
     said: dict[tuple[str, str], set[tuple[int, str]]] = {}
     for r in kept["pair_evidence"]:
-        shown.setdefault((r["pair"], r["cell"]), set()).add(r["text_id"])
-        said.setdefault((r["pair"], r["cell"]), set()).add((r["total"], r["heading"]))
+        side = "drug" if r["kind"].startswith("drug") else "event"
+        marked.setdefault((r["pair"], r["cell"], r["report"]), {})[side] = r["label"]
+        tail = r["heading"].rsplit(" \u00b7 ", 1)[1]
+        said.setdefault((r["pair"], r["cell"]), set()).add((r["total"], tail))
     for p in kept["pairs"]:
-        assert sum(cells_of(p)) == p["total"] == len(kept["counted_reports"])
+        assert sum(cells(p)) == p["all_pairs"] == len(ties)
         counts = {"both": p["reports"]}
         if p["enough_reports"]:
-            counts |= {"drug_only": p["drug_only"], "event_only": p["event_only"]}
+            counts |= {"drug_other": p["drug_other_event"], "event_other": p["event_other_drug"]}
         for cell, total in counts.items():
+            found = [m for (pair, c, _), m in marked.items() if pair == p["pair"] and c == cell]
+            assert len(found) == min(total, 10), (p["pair"], cell)
             if total == 0:
-                assert (p["pair"], cell) not in shown
                 continue
-            number = min(total, 10)
-            assert len(shown[(p["pair"], cell)]) == number, (p["pair"], cell)
-            ((told, heading),) = said[(p["pair"], cell)]
-            assert told == total and heading.endswith(f" \u00b7 {number}/{total}")
-
-
-def cells_of(row: dict) -> tuple[int, int, int, int]:
-    return row["reports"], row["drug_only"], row["event_only"], row["neither"]
+            assert said[(p["pair"], cell)] == {(total, f"{min(total, 10)}/{total}")}
+            # every text shows a tie of its group
+            for m in found:
+                assert (m["drug"] == p["drug"]) == (cell != "event_other"), (p["pair"], cell, m)
+                assert (m["event"] == p["event"]) == (cell != "drug_other"), (p["pair"], cell, m)
 
 
 def test_each_kind_has_the_mentions_behind_its_count(analysis) -> None:
     _, kept = analysis
     for k in kept["mention_kinds"]:
-        found = [r for r in kept["mention_evidence"] if r["status"] == k["status"]]
+        found = [r for r in kept["mention_evidence"] if r["how_reported"] == k["how_reported"]]
         assert len(found) == k["mentions"]
         assert len({r["text_id"] for r in found}) == k["texts"]
 

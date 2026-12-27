@@ -1,7 +1,8 @@
 -- The network: one line from a drug to an event for each listed pair reported more often than
--- expected. A line is no proof of a cause. A node's strength is the highest lower end (ror_low) of
--- its lines; only lines whose two ends are among the $max_nodes strongest nodes are here, strongest
--- first, and nodes_total says how many nodes there are in all.
+-- expected. A line is no proof of a cause. The lines come in the order of their lower limit
+-- (ror_low), highest first. A node is ranked by the highest lower limit of its lines; only lines
+-- whose two ends are among the first $max_nodes nodes are here, and nodes_total says how many nodes
+-- there are in all.
 WITH lines AS (
     SELECT 'drug:' || drug AS source_id,
            drug AS source_label,
@@ -20,11 +21,11 @@ ends AS (
     SELECT target_id, ror_low FROM lines
 ),
 nodes AS (
-    SELECT id, max(ror_low) AS strength FROM ends GROUP BY id
+    SELECT id, max(ror_low) AS highest FROM ends GROUP BY id
 ),
 kept AS (
     SELECT id FROM nodes
-    QUALIFY row_number() OVER (ORDER BY strength DESC, id) <= $max_nodes
+    QUALIFY row_number() OVER (ORDER BY highest DESC, id) <= $max_nodes
 )
 SELECT l.*, (SELECT count(*) FROM nodes) AS nodes_total
 FROM lines AS l
