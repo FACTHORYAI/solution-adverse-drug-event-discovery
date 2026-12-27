@@ -60,7 +60,7 @@
         "v": 1,
         "node": "text",
         "text": {
-          "en": "One report is one text. The reporting odds ratio (ROR) compares how often the event comes with this drug and with the other drugs: 1 means no difference. “Above expected” means that the whole 95 % interval is above 1. A pair with fewer than {criteria.min_reports} reports has no ratio. A drug and an event reported together is no proof that the drug caused it. For research, not for clinical decisions.",
+          "en": "One report is one text. The reporting odds ratio (ROR) compares how often the event comes with this drug and with the other drugs: 1 means no difference. “Above expected” means that the whole 95 % interval is above 1. A pair with fewer than {criteria.min_reports} reports has no ratio. That a drug and an event are reported together is no proof that the drug caused the event. For research, not for clinical decisions.",
           "de": "Eine Meldung ist ein Text. Die Reporting Odds Ratio (ROR) vergleicht, wie oft das Ereignis bei diesem Arzneimittel und bei den anderen genannt wird: 1 bedeutet kein Unterschied. „Über Erwartung“ heißt, dass das ganze 95-%-Intervall über 1 liegt. Ein Paar mit weniger als {criteria.min_reports} Meldungen bekommt keine ROR. Werden Arzneimittel und Ereignis gemeinsam berichtet, ist das kein Beweis für eine Ursache. Für die Forschung, nicht für klinische Entscheidungen."
         }
       }

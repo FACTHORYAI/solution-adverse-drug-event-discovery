@@ -17,7 +17,7 @@ Find which drugs and adverse events are reported together in short texts more of
 
 Which drugs and side effects are reported together more often than expected, and was each one experienced or only mentioned? For pharmacovigilance teams.
 
-A drug and a side effect reported together is no proof that the drug caused it. The results are for research and analysis, not for clinical decisions.
+That a drug and a side effect are reported together is no proof that the drug caused it. The results are for research and analysis, not for clinical decisions.
 
 This is a solution in [solution format 3](https://github.com/FACTHORYAI/solution-patient-cohort-engine/blob/main/docs/solution-format.md): `facthory.toml` declares the sample tables, the verified queries with their parameters, the cases that prove them and the app, whose blocks are in `app/spec.json`.
 
@@ -25,7 +25,7 @@ This is a solution in [solution format 3](https://github.com/FACTHORYAI/solution
 
 In English and German:
 
-1. **Criteria.** Which kinds of event mention count, a drug or event name to look for, the fewest reports for a ratio, and whether to list only the pairs above expected.
+1. **Criteria.** Which kinds of event mention count, a drug or event name to look for (it chooses what is listed and never changes a count), the fewest reports for a ratio, and whether to list only the pairs above expected.
 2. **Reported together.** Each drug and event with its number of reports, its reporting odds ratio and the 95 % interval, strongest first. A pair with too few reports says so.
 3. **Behind the pair you pick.** Its 2×2 table, and the texts of the reports with both, with the drug only and with the event only, each with the drug and event marked. All reports with both are shown; the other two only for pairs with a ratio, the first 10 each.
 4. **Experienced or only mentioned.** How the event mentions divide over the kinds, and the marked texts of the kind you choose.
@@ -46,10 +46,10 @@ ROR = (a × d) / (b × c)
 ```
 
 - **Zero cells.** When b, c or d is 0, 0.5 is added to all four cells before computing (the Haldane-Anscombe correction) and the result says so.
-- **Too few reports.** A pair with a below `min_reports` (default 3, the usual lower limit in screening; see Evans, Waller and Davis, *Pharmacoepidemiology and Drug Safety* 10, 2001, 483–486) has no ratio and no interval.
+- **Too few reports.** A pair with a below `min_reports` (default 3, the usual lower limit in screening; see Evans, Waller and Davis, *Pharmacoepidemiology and Drug Safety* 10, 2001, 483–486, [doi:10.1002/pds.677](https://doi.org/10.1002/pds.677)) has no ratio and no interval.
 - **Above expected** means the lower end of the interval is above 1.
 
-Method: Rothman KJ, Lanes S, Sacks ST. The reporting odds ratio and its advantages over the proportional reporting ratio. *Pharmacoepidemiology and Drug Safety* 2004; 13: 519–523. The ratios are not adjusted for age, sex, time or the number of pairs looked at.
+Method: Rothman KJ, Lanes S, Sacks ST. The reporting odds ratio and its advantages over the proportional reporting ratio. *Pharmacoepidemiology and Drug Safety* 2004; 13: 519–523, [doi:10.1002/pds.1001](https://doi.org/10.1002/pds.1001). The ratios are not adjusted for age, sex, time or the number of pairs looked at.
 
 ## The kinds of event mention
 

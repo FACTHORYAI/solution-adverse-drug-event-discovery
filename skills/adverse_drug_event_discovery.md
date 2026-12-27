@@ -21,7 +21,7 @@ A query's answer is a table. Report it as a table, with the columns the query de
    - the drug and event graph with its places in the texts: `build_graph_nodes`, `build_graph_edges`.
 4. Fill in the parameters from the member's words:
    - `include_present` and `include_someone_else` are on by default: events the writer or another person had. `include_possible` (suspected), `include_hypothetical` (feared, asked about, read about), `include_conditional` and `include_absent` (denied) are off. Turn one on only when the member asks, and say so in your answer.
-   - `drug` and `event` keep names that contain the text, ignoring case; leave them empty for all.
+   - `drug` and `event` keep the pairs whose names contain the text, ignoring case; leave them empty for all. They choose what is listed and never change a count or a ratio.
    - `min_reports` (default 3) is the fewest reports for a ratio. `only_above` keeps the pairs whose whole 95 % interval is above 1.
 5. Run the query and present the result. Say which parameters produced it.
 
@@ -43,4 +43,4 @@ A query's answer is a table. Report it as a table, with the columns the query de
 
 - The sample tables are synthetic and openly licensed. No real person is in them, and the pairs that stand out were put there on purpose.
 - On the member's own tables the texts may be health data. Use them only through `run_solution`, show no more rows than the member needs, and do not copy personal details into your own notes.
-- A pair reported together is no proof of a cause. This solution is for research and analysis, not for clinical decisions. Say both whenever you report a result.
+- That a drug and an event are reported together is no proof of a cause. This solution is for research and analysis, not for clinical decisions. Say both whenever you report a result.
