@@ -27,6 +27,6 @@ class Params:
 
 
 def run(inputs: dict[str, pa.Table], params: Params) -> dict[str, pa.Table]:
-    """Return the pairs, strongest first."""
+    """Return the pairs, most certain first."""
     table = run_query(io.read_sql("drug_event_pairs"), inputs, asdict(params))
     return {"pairs": align(table, DRUG_EVENT_PAIRS)}
