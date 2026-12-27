@@ -25,39 +25,44 @@ This is a solution in [solution format 3](https://github.com/FACTHORYAI/solution
 
 In English and German:
 
-1. **Reported together.** Each drug and event with its number of reports, its reporting odds ratio (ROR) and the 95 % confidence interval, sorted by the lower end of the interval. A pair with too few reports says so, and a ratio that rests on a zero cell is marked.
-2. **Criteria.** Whether a drug that is only suspected counts, whether uncertain events count, a drug or event name to look for (it chooses what is listed and never changes a count), the fewest reports for a ratio, and whether to list only the pairs above expected.
-3. **Behind the pair you pick.** Its 2×2 table, and one list of texts: the first 10 that tie the two, the first 10 other reports with the drug and the first 10 with the event and without the drug, each headed by its group and how many there are in it, such as 10/214. The last two groups are shown for pairs with a ratio.
-4. **Experienced or only mentioned.** How the event mentions divide over the kinds, and the marked texts of the kind you choose.
-5. **Network.** The drugs and events reported together more often than expected, at most 300 of them, those of the most certain pairs first.
-6. **Counted reports.** Every report the 2×2 tables count.
+1. **Reported together.** Each drug and event with the number of texts that tie them, its reporting odds ratio (ROR) and the 95 % confidence interval, the highest lower limit first. A pair with too few reports says so, and a ratio that rests on a zero cell is marked.
+2. **Behind the pair you pick.** Its 2×2 table, and one list of texts: up to 10 ties of this pair, 10 of this drug with another event and 10 of this event with another drug, each headed by the pair the text ties and how many of its group are shown, such as `lisinopril – headache · 10/44`. The last two groups are shown for pairs with a ratio.
+3. **Criteria.** Whether a drug that is only suspected counts, whether uncertain events count, a drug or event name to look for (it chooses what is listed and never changes a count), the fewest reports for a ratio, and whether to list only the pairs above expected.
+4. **How the ratio is counted.** In plain words.
+5. **Experienced or only mentioned.** How the event mentions divide over the kinds, and the marked texts of the kind you choose.
+6. **Network.** The drugs and events reported together more often than expected, at most 300 of them, those of the pairs with the highest lower limit first.
+7. **Counted reports.** Every text the pairs are counted from, with the pairs it ties.
 
 A table of the app reaches its first 5,000 rows.
 
 ## The reporting odds ratio
 
-**One report is one text** (one `text_id`). **A pair is counted only where the text ties this drug to this event**, in a mention of a counted kind. Drugs and events of one text are never crossed, and an event tied to no drug is in no cell. The population is every report with at least one counted tie.
+**What is counted:** a pair is counted once for each text that ties its drug to its event, in a mention of a counted kind, and each pair is compared with all other counted pairs.
 
-For a drug and an event, the reports are divided into four:
+A report is one text (one `text_id`). Drugs and events of one text are never crossed, and an event tied to no drug is counted nowhere. For a drug and an event, the counted pairs are divided into four:
 
-| Cell | Reports |
-| --- | --- |
-| a | tie the drug and the event |
-| b | the other reports with this drug |
-| c | with this event and without this drug |
-| d | the rest |
+| Cell | Counted pairs | Column of `drug_event_pairs` |
+| --- | --- | --- |
+| a | this drug with this event: the texts that tie them | `reports` |
+| b | this drug with another event | `drug_other_event` |
+| c | this event with another drug | `event_other_drug` |
+| d | all other pairs | `other_pairs` |
 
-A report that has the drug and the event, each tied to something else, is in b, so that the four always add up to the population. Then
+The four add up to all counted pairs (`all_pairs`), and each drug is so compared with all other drugs. Then
 
 ```
 ROR = (a × d) / (b × c)
 95 % confidence interval = exp( ln(ROR) ∓ 1.959964 × sqrt(1/a + 1/b + 1/c + 1/d) )
 ```
 
+**Why pairs and not texts.** A text that ties two pairs, "lisinopril gives me a cough, metformin gives me nausea", has no single cell in a table of texts: whichever one it is put in, it changes the ratios of pairs it does not tie. Counting each tied pair once gives the same table whether the ties stand in one text or in several (`tests/test_statistics.py` holds that for random sets of ties). On the sample, counting texts gave amlodipine with swollen ankles a lower limit of 21.89 where counting pairs gives 15.49.
+
+**What that means for the interval.** The formula takes the counted pairs as independent. Pairs from one text are not quite independent, so where many texts tie several pairs the interval is somewhat too narrow. On the sample, 91 of 650 texts tie more than one pair.
+
 - **Zero cells.** When b, c or d is 0, 0.5 is added to all four cells before computing (the Haldane-Anscombe correction) and the result says so (`half_added`).
-- **Too few reports.** A pair with a below `min_reports` (default 3, the usual lower limit in screening; see Evans, Waller and Davis, *Pharmacoepidemiology and Drug Safety* 10, 2001, 483–486, [doi:10.1002/pds.677](https://doi.org/10.1002/pds.677)) has no ratio and no interval.
-- **Above expected** means the lower end of the interval is above 1. Within 0.995 to 1.005 the lower end is shown with three decimals, rounded away from 1, so that the number and the mark agree.
-- **Expected** compares with the other drugs in the same texts, not with how often an event happens in general. Many pairs are tested at once and nothing is corrected for that.
+- **Too few reports.** A pair with a below `min_reports`, that is tied by fewer texts than that (default 3, the usual lower limit in screening; see Evans, Waller and Davis, *Pharmacoepidemiology and Drug Safety* 10, 2001, 483–486, [doi:10.1002/pds.677](https://doi.org/10.1002/pds.677)), has no ratio and no interval. The unit does not change this minimum: a is a number of texts.
+- **Above expected** means the lower limit of the interval is above 1. Within 0.995 to 1.005 the lower limit is shown with three decimals, rounded away from 1, so that the number and the mark agree.
+- **Expected** compares with all other drugs in the data, not with how often an event happens in general. Many pairs are tested at once and nothing is corrected for that.
 
 Method: Rothman KJ, Lanes S, Sacks ST. The reporting odds ratio and its advantages over the proportional reporting ratio. *Pharmacoepidemiology and Drug Safety* 2004; 13: 519–523, [doi:10.1002/pds.1001](https://doi.org/10.1002/pds.1001). The ratios are not adjusted for age, sex or time.
 
@@ -65,7 +70,7 @@ Method: Rothman KJ, Lanes S, Sacks ST. The reporting odds ratio and its advantag
 
 | Kind (`assertion`) | The text says | Counted | Criterion |
 | --- | --- | --- | --- |
-| `experienced` | the writer or another person has or had the event | always | |
+| `experienced` | it happened, to the writer or another person; `drugs` alone says which drug | always | |
 | `experienced_drug_unsure` | it happened, and the drug is only suspected, or either of two | yes, unless left out | `include_drug_unsure` |
 | `unclear_if_happened` | it is not sure that it happened | when asked for | `include_uncertain` |
 | `feared_or_asked` | it is feared, asked about or read about | when asked for | `include_uncertain` |
@@ -74,7 +79,7 @@ Method: Rothman KJ, Lanes S, Sacks ST. The reporting odds ratio and its advantag
 
 A kind not in this list is never counted.
 
-**Names** of drugs and events are compared the same way in every query: Unicode NFC, every dash a hyphen, every run of white space one space, trimmed, lower-cased. Rows without a `text_id` are left out.
+**Names** of drugs and events are compared the same way in every query: no zero-width characters, Unicode NFC, every dash a hyphen, every run of white space one space, trimmed, lower-cased. Rows without a `text_id` are left out.
 
 ## Tables
 
@@ -91,34 +96,34 @@ A kind not in this list is never counted.
 
 | Query | Answers | Counts |
 | --- | --- | --- |
-| `drug_event_pairs` | every tied drug and event with its 2×2 counts, ratio and interval | reports, of the counted kinds |
-| `pair_evidence` | the first texts of each group behind each pair, marked | lists; `total` is the size of the group |
+| `drug_event_pairs` | every tied drug and event with its 2×2 counts, ratio and interval | pairs, once for each text that ties them |
+| `pair_evidence` | the first ties of each group behind each pair, marked | lists; `total` is the size of the group |
 | `mention_kinds` | how the event mentions divide over the kinds | mentions and texts of every kind |
-| `mention_evidence` | every event mention with its text and place | nothing: its rows are not the reports of a pair |
-| `counted_reports` | the reports the 2×2 tables count | one row per report |
-| `connections` | the lines of the network, most certain first, with the number of nodes | |
+| `mention_evidence` | every event mention with its text and place | nothing: its rows are not counted pairs |
+| `counted_reports` | the texts the pairs are counted from, with the pairs each ties | one row per text |
+| `connections` | the lines of the network, highest lower limit first, with the number of nodes | |
 | `build_graph_nodes`, `build_graph_edges` | the graph tables; a denial makes no link | |
 
 The SQL is in `src/adverse_drug_event_discovery/sql/`. Each file says what it counts.
 
 ## Proof
 
-Every query has a case, or is run by an analysis case: the sample tables in, an expected table out. The expected tables are computed by `tools/make_cases.py` in plain Python from the sample rows, counting each 2×2 table report by report; it never runs the SQL. `tests/test_statistics.py` holds ratios worked out by hand. The platform's gate runs only the cases, so `tests/test_cases_catch.py` changes the SQL (another number for the 0.5, a switch ignored, drugs and events crossed, uncounted reports in the totals, and more) and requires a case to fail each time.
+Every query has a case, or is run by an analysis case: the sample tables in, an expected table out. The expected tables are computed by `tools/make_cases.py` in plain Python from the sample rows, counting each 2×2 table tie by tie; it never runs the SQL. `tests/test_statistics.py` holds ratios worked out by hand. The platform's gate runs only the cases, so `tests/test_cases_catch.py` changes the SQL (another number for the 0.5, a switch ignored, drugs and events crossed, texts counted instead of pairs, and more) and requires a case to fail each time.
 
 ## Size
 
-`tools/measure.py` makes 100,000 reports of 400 characters with 2,000 drug names and 3,000 event names (108,184 pairs, 9,330 of them with a ratio) and runs each step of the analysis in a process of its own, DuckDB held to 2 threads and 4 GB. On an Apple silicon laptop, with DuckDB 2.0:
+`tools/measure.py` makes 100,000 reports of 400 characters with 2,000 drug names and 3,000 event names (108,184 pairs, 9,330 of them with a ratio, from 178,731 counted pairs) and runs each step of the analysis in a process of its own, DuckDB held to 2 threads and 4 GB. On an Apple silicon laptop, with DuckDB 2.0:
 
 | Step | Rows | Parquet | Time | Peak memory |
 | --- | --- | --- | --- | --- |
-| `drug_event_pairs` | 108,184 | 1.0 MB | 0.4 s | 0.2 GB |
-| `pair_evidence` | 805,760 | 35 MB | 1.2 s | 1.4 to 1.7 GB |
-| `mention_kinds` | 6 | under 0.1 MB | 0.4 s | 0.1 GB |
-| `mention_evidence` | 216,088 | 33 MB | 0.8 s | 0.6 GB |
-| `connections` | 322 | under 0.1 MB | under 0.1 s | 0.1 GB |
-| `counted_reports` | 86,360 | 17 MB | 0.5 s | 0.4 GB |
+| `drug_event_pairs` | 108,184 | 1.0 MB | 0.5 s | 0.2 GB |
+| `pair_evidence` | 686,128 | 34 MB | 1.8 to 2.2 s | 1.6 GB |
+| `mention_kinds` | 6 | under 0.1 MB | 0.5 s | 0.1 GB |
+| `mention_evidence` | 216,088 | 33 MB | 1.0 s | 0.6 GB |
+| `connections` | 353 | under 0.1 MB | under 0.1 s | 0.1 GB |
+| `counted_reports` | 86,360 | 18 MB | 0.8 s | 0.4 GB |
 
-A pair has at most 30 texts in `pair_evidence`, so the table grows with the number of pairs, not with pairs times reports.
+A pair has at most 30 ties in `pair_evidence`, so the table grows with the number of pairs, not with pairs times texts.
 
 ## Data
 

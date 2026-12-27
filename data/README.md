@@ -19,8 +19,9 @@ A mention of an event has one of six kinds (`assertion`): `experienced` (the wri
 Some texts are there to test a counting rule:
 
 - an event the text ties to no drug (`hiccups`), and one it says is not from the drug (`sunburn`): neither may make a pair;
-- two people in one text, each with a drug and an event (`cold hands`, `metallic taste`, and lisinopril with metformin): the two may not be crossed;
-- a drug only ever reported with one event (`allopurinol`), so that one cell of its 2×2 table is 0.
+- two people in one text, each with a drug and an event (`cold hands`, `metallic taste`, and lisinopril with metformin): the two may not be crossed, and each pair counts once;
+- a drug only ever reported with one event (`allopurinol`), so that one cell of its 2×2 table is 0;
+- one text that names the same pair twice, which counts once.
 
 Half of the mentions draw an event at random from the whole list, as background; the other half follow the drug's weights. Some events appear only as fears (`FEARED` in the generator), so that counting uncertain events changes the pairs shown. Some texts name two drugs or two events, and some start a sentence with the drug or the event, so names differ in letter case.
 
