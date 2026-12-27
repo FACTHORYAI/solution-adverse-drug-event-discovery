@@ -4,7 +4,7 @@
 id = "com.facthory.adverse_drug_event_discovery"
 title = "Adverse Drug Event Discovery"
 title_de = "Unerwünschte Arzneimittelereignisse"
-version = "0.2.0"
+version = "0.3.0"
 contract = "3"
 packs = ["healthcare"]
 schema = "adverse_drug_event_discovery"
@@ -132,12 +132,8 @@ columns = [
   { name = "half_added", type = "BOOLEAN" },
 ]
 params = [
-  { name = "include_present", type = "boolean", default = true },
-  { name = "include_someone_else", type = "boolean", default = true },
-  { name = "include_possible", type = "boolean", default = false },
-  { name = "include_hypothetical", type = "boolean", default = false },
-  { name = "include_conditional", type = "boolean", default = false },
-  { name = "include_absent", type = "boolean", default = false },
+  { name = "include_drug_unsure", type = "boolean", default = true },
+  { name = "include_uncertain", type = "boolean", default = false },
   { name = "drug", type = "text", default = "", max = 128 },
   { name = "event", type = "text", default = "", max = 128 },
   { name = "min_reports", type = "integer", default = 3, max = 1000000 },
@@ -146,26 +142,22 @@ params = [
 
 [[query]]
 name = "mention_kinds"
-title = "Event mentions by assertion"
-title_de = "Nennungen von Ereignissen nach Aussageart"
+title = "Event mentions by status"
+title_de = "Nennungen von Ereignissen nach Status"
 sql = "src/adverse_drug_event_discovery/sql/mention_kinds.sql"
 reads = ["event_mentions"]
 answer = "kinds"
 ordered = true
 aggregated = true
 columns = [
-  { name = "assertion", type = "VARCHAR" },
+  { name = "status", type = "VARCHAR" },
   { name = "mentions", type = "BIGINT" },
   { name = "texts", type = "BIGINT" },
   { name = "counted", type = "BOOLEAN" },
 ]
 params = [
-  { name = "include_present", type = "boolean", default = true },
-  { name = "include_someone_else", type = "boolean", default = true },
-  { name = "include_possible", type = "boolean", default = false },
-  { name = "include_hypothetical", type = "boolean", default = false },
-  { name = "include_conditional", type = "boolean", default = false },
-  { name = "include_absent", type = "boolean", default = false },
+  { name = "include_drug_unsure", type = "boolean", default = true },
+  { name = "include_uncertain", type = "boolean", default = false },
   { name = "drug", type = "text", default = "", max = 128 },
   { name = "event", type = "text", default = "", max = 128 },
 ]
@@ -179,7 +171,7 @@ reads = ["event_mentions", "reports"]
 answer = "mentions"
 ordered = true
 columns = [
-  { name = "assertion", type = "VARCHAR" },
+  { name = "status", type = "VARCHAR" },
   { name = "text_id", type = "VARCHAR" },
   { name = "start_offset", type = "INTEGER" },
   { name = "end_offset", type = "INTEGER" },
@@ -206,12 +198,8 @@ columns = [
   { name = "text", type = "VARCHAR" },
 ]
 params = [
-  { name = "include_present", type = "boolean", default = true },
-  { name = "include_someone_else", type = "boolean", default = true },
-  { name = "include_possible", type = "boolean", default = false },
-  { name = "include_hypothetical", type = "boolean", default = false },
-  { name = "include_conditional", type = "boolean", default = false },
-  { name = "include_absent", type = "boolean", default = false },
+  { name = "include_drug_unsure", type = "boolean", default = true },
+  { name = "include_uncertain", type = "boolean", default = false },
 ]
 
 [[query]]
@@ -268,6 +256,8 @@ ordered = true
 columns = [
   { name = "pair", type = "VARCHAR" },
   { name = "cell", type = "VARCHAR" },
+  { name = "heading", type = "VARCHAR" },
+  { name = "total", type = "BIGINT" },
   { name = "text_id", type = "VARCHAR" },
   { name = "start_offset", type = "INTEGER" },
   { name = "end_offset", type = "INTEGER" },
@@ -276,12 +266,8 @@ columns = [
   { name = "text", type = "VARCHAR" },
 ]
 params = [
-  { name = "include_present", type = "boolean", default = true },
-  { name = "include_someone_else", type = "boolean", default = true },
-  { name = "include_possible", type = "boolean", default = false },
-  { name = "include_hypothetical", type = "boolean", default = false },
-  { name = "include_conditional", type = "boolean", default = false },
-  { name = "include_absent", type = "boolean", default = false },
+  { name = "include_drug_unsure", type = "boolean", default = true },
+  { name = "include_uncertain", type = "boolean", default = false },
   { name = "max_reports", type = "integer", default = 10, max = 100 },
 ]
 
@@ -300,10 +286,13 @@ columns = [
   { name = "target_id", type = "VARCHAR" },
   { name = "target_label", type = "VARCHAR" },
   { name = "target_type", type = "VARCHAR" },
-  { name = "relationship", type = "VARCHAR" },
   { name = "reports", type = "BIGINT" },
+  { name = "ror_low", type = "DOUBLE" },
+  { name = "nodes_total", type = "BIGINT" },
 ]
-params = []
+params = [
+  { name = "max_nodes", type = "integer", default = 300, max = 300 },
+]
 
 # The analysis: the tables the app needs. The steps run in order; each kept table can be read by
 # the steps after it. The criteria are the parameters of the question's query, drug_event_pairs.
@@ -378,16 +367,16 @@ name = "counted_reports"
 result = "counted_reports"
 
 [[app.section]]
-name = "criteria"
-title = "Criteria"
-title_de = "Kriterien"
-reads = []
-
-[[app.section]]
 name = "together"
 title = "Reported together"
 title_de = "Gemeinsam berichtet"
 reads = ["pairs"]
+
+[[app.section]]
+name = "criteria"
+title = "Criteria"
+title_de = "Kriterien"
+reads = []
 
 [[app.section]]
 name = "behind"
@@ -423,25 +412,13 @@ query = "drug_event_pairs"
 params = { only_above = true }
 keep = "above_expected"
 
-[[story.step]]
-query = "mention_kinds"
-keep = "kinds"
-
 [[story.chart]]
-title = "Reporting odds ratio of the pairs reported more often than expected"
-title_de = "Reporting Odds Ratio der häufiger als erwartet berichteten Paare"
+title = "ROR of the pairs reported more often than expected"
+title_de = "ROR der häufiger als erwartet berichteten Paare"
 from = "above_expected"
 kind = "bar"
 x = "pair"
 y = "ror"
-
-[[story.chart]]
-title = "Event mentions by assertion"
-title_de = "Nennungen von Ereignissen nach Aussageart"
-from = "kinds"
-kind = "bar"
-x = "assertion"
-y = "mentions"
 
 # Cases: the sample tables in, an expected table out. The expected files are written by
 # tools/make_cases.py from independent Python logic, not by running the SQL.
@@ -453,10 +430,16 @@ params = {}
 expected = "cases/pairs_default.parquet"
 
 [[case]]
-name = "pairs_suspected_and_feared"
+name = "pairs_without_suspected"
 query = "drug_event_pairs"
-params = { include_possible = true, include_hypothetical = true, min_reports = 5 }
-expected = "cases/pairs_suspected_and_feared.parquet"
+params = { include_drug_unsure = false }
+expected = "cases/pairs_without_suspected.parquet"
+
+[[case]]
+name = "pairs_with_uncertain"
+query = "drug_event_pairs"
+params = { include_uncertain = true, min_reports = 5 }
+expected = "cases/pairs_with_uncertain.parquet"
 
 [[case]]
 name = "pairs_above_for_one_drug"
@@ -465,16 +448,40 @@ params = { drug = "Atorva", only_above = true }
 expected = "cases/pairs_above_for_one_drug.parquet"
 
 [[case]]
-name = "pairs_only_present"
+name = "pairs_one_event"
 query = "drug_event_pairs"
-params = { include_someone_else = false, event = "rash", min_reports = 1 }
-expected = "cases/pairs_only_present.parquet"
+params = { event = "rash", min_reports = 1 }
+expected = "cases/pairs_one_event.parquet"
 
 [[case]]
 name = "pairs_no_such_drug"
 query = "drug_event_pairs"
 params = { drug = "no such drug" }
 expected = "cases/pairs_no_such_drug.parquet"
+
+[[case]]
+name = "pairs_untied_event"
+query = "drug_event_pairs"
+params = { event = "hiccups", include_uncertain = true, min_reports = 1 }
+expected = "cases/pairs_untied_event.parquet"
+
+[[case]]
+name = "pairs_not_from_this_drug"
+query = "drug_event_pairs"
+params = { event = "sunburn", include_uncertain = true, min_reports = 1 }
+expected = "cases/pairs_not_from_this_drug.parquet"
+
+[[case]]
+name = "pairs_two_people_first"
+query = "drug_event_pairs"
+params = { event = "cold hands", min_reports = 1 }
+expected = "cases/pairs_two_people_first.parquet"
+
+[[case]]
+name = "pairs_two_people_second"
+query = "drug_event_pairs"
+params = { event = "metallic taste", min_reports = 1 }
+expected = "cases/pairs_two_people_second.parquet"
 
 [[case]]
 name = "mention_kinds_all"
@@ -485,8 +492,14 @@ expected = "cases/mention_kinds_all.parquet"
 [[case]]
 name = "mention_kinds_one_drug"
 query = "mention_kinds"
-params = { drug = "warfarin", include_possible = true }
+params = { drug = "warfarin", include_drug_unsure = false, include_uncertain = true }
 expected = "cases/mention_kinds_one_drug.parquet"
+
+[[case]]
+name = "mention_kinds_one_event"
+query = "mention_kinds"
+params = { event = "nausea" }
+expected = "cases/mention_kinds_one_event.parquet"
 
 [[case]]
 name = "mention_evidence_one_drug"
@@ -495,10 +508,22 @@ params = { drug = "warfarin" }
 expected = "cases/mention_evidence_one_drug.parquet"
 
 [[case]]
+name = "mention_evidence_one_event"
+query = "mention_evidence"
+params = { event = "tendon pain" }
+expected = "cases/mention_evidence_one_event.parquet"
+
+[[case]]
 name = "counted_reports_default"
 query = "counted_reports"
 params = {}
 expected = "cases/counted_reports_default.parquet"
+
+[[case]]
+name = "counted_reports_other_kinds"
+query = "counted_reports"
+params = { include_drug_unsure = false, include_uncertain = true }
+expected = "cases/counted_reports_other_kinds.parquet"
 
 [[case]]
 name = "graph_nodes_sample"
@@ -513,8 +538,7 @@ params = {}
 expected = "cases/graph_edges_sample.parquet"
 
 # Analysis cases: the steps run in order, and one expected table for every result step: the
-# default criteria, a narrower selection that also counts suspected events, and a drug filter that
-# matches nothing.
+# default criteria; one drug with the other kinds; and a drug filter that matches nothing.
 
 [[case]]
 name = "analysis_default"
@@ -523,10 +547,10 @@ criteria = {}
 expected = { pairs = "cases/analysis_default_pairs.parquet", pair_evidence = "cases/analysis_default_pair_evidence.parquet", mention_kinds = "cases/analysis_default_mention_kinds.parquet", mention_evidence = "cases/analysis_default_mention_evidence.parquet", connections = "cases/analysis_default_connections.parquet", counted_reports = "cases/analysis_default_counted_reports.parquet" }
 
 [[case]]
-name = "analysis_suspected_one_drug"
+name = "analysis_other_kinds_one_drug"
 analysis = "disproportionality"
-criteria = { drug = "lisinopril", include_possible = true }
-expected = { pairs = "cases/analysis_suspected_one_drug_pairs.parquet", pair_evidence = "cases/analysis_suspected_one_drug_pair_evidence.parquet", mention_kinds = "cases/analysis_suspected_one_drug_mention_kinds.parquet", mention_evidence = "cases/analysis_suspected_one_drug_mention_evidence.parquet", connections = "cases/analysis_suspected_one_drug_connections.parquet", counted_reports = "cases/analysis_suspected_one_drug_counted_reports.parquet" }
+criteria = { drug = "lisinopril", include_drug_unsure = false, include_uncertain = true }
+expected = { pairs = "cases/analysis_other_kinds_one_drug_pairs.parquet", pair_evidence = "cases/analysis_other_kinds_one_drug_pair_evidence.parquet", mention_kinds = "cases/analysis_other_kinds_one_drug_mention_kinds.parquet", mention_evidence = "cases/analysis_other_kinds_one_drug_mention_evidence.parquet", connections = "cases/analysis_other_kinds_one_drug_connections.parquet", counted_reports = "cases/analysis_other_kinds_one_drug_counted_reports.parquet" }
 
 [[case]]
 name = "analysis_no_pairs"

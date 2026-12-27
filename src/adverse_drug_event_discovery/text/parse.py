@@ -4,22 +4,28 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 
 ASSERTION_KINDS = (
-    "present",
-    "someone_else",
-    "possible",
-    "hypothetical",
+    "experienced",
+    "experienced_drug_unsure",
+    "unclear_if_happened",
+    "feared_or_asked",
     "conditional",
-    "absent",
+    "denied",
 )
-# the kinds that say the event happened: the default of every query
-COUNTED_BY_DEFAULT = ("present", "someone_else")
+
+# every dash is a hyphen, and these are the characters Unicode calls white space
+_DASHES = str.maketrans(dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212", "-"))
+_SPACE = re.compile("[\t\n\x0b\x0c\r \x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+")
 
 
 def normalise(name: str) -> str:
-    """A drug or event name as every query compares it: lower-cased, white space collapsed."""
-    return re.sub(r"[\t\n\f\r ]+", " ", name).strip(" ").lower()
+    """A drug or event name as every query compares it: NFC, every dash a hyphen, every run of
+    white space one space, trimmed, lower-cased."""
+    text = unicodedata.normalize("NFC", name).translate(_DASHES)
+    # one character at a time, as DuckDB lowers: no context rules, one character for one
+    return "".join(c.lower()[0] for c in _SPACE.sub(" ", text).strip(" "))
 
 
 def parse_extraction(answer: str) -> dict:

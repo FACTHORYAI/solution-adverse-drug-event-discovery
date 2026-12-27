@@ -1,17 +1,18 @@
 -- Edges of the drug and adverse-event graph (graph tables, draft 0): one fact per row.
---   Drug -HAS_ADVERSE_EVENT-> ADE        from every event mention the text ties to a drug,
---                                        whatever its assertion kind
+--   Drug -HAS_ADVERSE_EVENT-> ADE        from every event mention the text ties to a drug, unless
+--                                        the text denies the event
 --   ADE -ASSERTION-> (literal kind)      from every event mention; the kind is in value
 -- Every fact carries the text it came from and, when known, the place in it (start included, end
 -- excluded, counted from 0). The texts carry no date, so valid_from and valid_to are null.
 WITH mentions AS (
     SELECT text_id,
-           lower(trim(regexp_replace(event, '\s+', ' ', 'g'))) AS event,
-           lower(trim(regexp_replace(coalesce(drug, ''), '\s+', ' ', 'g'))) AS drug,
-           lower(trim(assertion)) AS assertion,
+           lower(trim(regexp_replace(translate(nfc_normalize(event), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))) AS event,
+           lower(trim(regexp_replace(translate(nfc_normalize(coalesce(drug, '')), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))) AS drug,
+           lower(trim(regexp_replace(coalesce(assertion, ''), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))) AS assertion,
            start_offset,
            end_offset
     FROM event_mentions
+    WHERE text_id IS NOT NULL
 ),
 facts AS (
     SELECT 'Drug:' || drug AS source_id,
@@ -22,7 +23,7 @@ facts AS (
            start_offset,
            end_offset
     FROM mentions
-    WHERE drug <> '' AND event <> ''
+    WHERE drug <> '' AND event <> '' AND assertion <> 'denied'
 
     UNION ALL
 

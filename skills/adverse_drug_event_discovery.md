@@ -12,25 +12,41 @@ A query's answer is a table. Report it as a table, with the columns the query de
 
 ## How to help
 
-1. Say in two sentences what the solution does: it finds drug and adverse-event pairs reported more often than expected, and every count can be traced to the texts behind it.
+1. Say in two sentences what the solution does: it finds drug and adverse-event pairs reported more often than expected, and shows texts behind a pair's counts.
 2. Offer a run on the sample first (`run_solution_sample`), unless the member has already named their own tables.
 3. Pick the query that fits the question:
    - which pairs are reported together, and how strongly: `drug_event_pairs`;
-   - how the event mentions divide into experienced, suspected, feared and so on: `mention_kinds`, and `mention_evidence` for their texts;
-   - which reports are counted: `counted_reports`;
+   - how the event mentions divide into experienced, suspected, denied and so on: `mention_kinds`, and `mention_evidence` for their texts;
+   - which reports the pair counts are counted over: `counted_reports`;
    - the drug and event graph with its places in the texts: `build_graph_nodes`, `build_graph_edges`.
 4. Fill in the parameters from the member's words:
-   - `include_present` and `include_someone_else` are on by default: events the writer or another person had. `include_possible` (suspected), `include_hypothetical` (feared, asked about, read about), `include_conditional` and `include_absent` (denied) are off. Turn one on only when the member asks, and say so in your answer.
-   - `drug` and `event` keep the pairs whose names contain the text, ignoring case; leave them empty for all. They choose what is listed and never change a count or a ratio.
-   - `min_reports` (default 3) is the fewest reports for a ratio. `only_above` keeps the pairs whose whole 95 % interval is above 1.
+   - `include_drug_unsure` is on by default: the event happened and the drug is only suspected. Turn it off only when the member asks.
+   - `include_uncertain` is off by default: unclear whether it happened, feared or asked about, only under a condition. Turn it on only when the member asks, and say so in your answer.
+   - Denied events are never counted in a ratio, and no parameter changes that.
+   - `drug` and `event` keep the names that contain the text, ignoring case; leave them empty for all. In `drug_event_pairs` they choose which pairs are listed and never change a count or a ratio.
+   - `min_reports` (default 3) is the fewest reports for a ratio. `only_above` keeps the pairs whose whole 95 % confidence interval is above 1.
 5. Run the query and present the result. Say which parameters produced it.
 
-## Reading a result
+## What each query counts
 
-- One report is one text. `reports` is the number with the drug and the event, `drug_only` and `event_only` with one of the two, `neither` with none; `total` is their sum.
-- `ror` is the reporting odds ratio, `ror_low` and `ror_high` its 95 % interval. It is empty when the pair has too few reports: say "too few reports", and do not compute one yourself.
+Only `drug_event_pairs` counts the reports of a pair. The rows of the other queries are not that number.
+
+| Query | One row is | It counts |
+| --- | --- | --- |
+| `drug_event_pairs` | a drug and an event a text ties together | reports: texts, each once per pair, of the counted kinds |
+| `mention_kinds` | a kind of mention | mentions and texts of every kind, the denied ones too, tied to a drug or not |
+| `mention_evidence` | one event mention | nothing: it lists mentions of every kind, so a drug and event have more rows here than reports |
+| `counted_reports` | one report | each text with a tie of a counted kind, whatever the drug and event filters |
+
+The app also keeps `pair_evidence`: the first 10 texts of each group behind a pair, not all of them. Its `total` column is the size of the group.
+
+## Reading a result of `drug_event_pairs`
+
+- One report is one text. A pair counts only where the text ties this drug to this event.
+- `reports` is the number that tie the two, `drug_only` the other reports with the drug, `event_only` those with the event and without the drug, `neither` the rest; `total` is their sum, the texts with any counted tie.
+- `ror` is the reporting odds ratio, `ror_low` and `ror_high` its 95 % confidence interval. It compares with the other drugs in the same texts. It is empty when the pair has too few reports: say "too few reports", and do not compute one yourself.
 - `half_added` means one of the four counts was 0 and 0.5 was added to each before computing. Say so, because such a ratio is unstable.
-- `above_expected` means the lower end of the interval is above 1. It is a reason to look closer, not a finding.
+- `above_expected` means the whole interval is above 1. It is a reason to look closer, not a finding: many pairs are tested at once.
 - When you explain a pair, quote only text you have read in a result, with its `text_id`. Never reconstruct or paraphrase a text.
 
 ## What the solution does not do

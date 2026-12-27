@@ -20,7 +20,8 @@ DRUG_MENTIONS = pa.schema(
     ]
 )
 
-# One row for each event mention and drug the text ties it to; drug is null when it ties it to none.
+# One row for each event mention and drug the text ties it to (for a denied event, the drug the
+# denial is about); drug is null when it ties it to none.
 EVENT_MENTIONS = pa.schema(
     [
         pa.field("text_id", pa.string()),

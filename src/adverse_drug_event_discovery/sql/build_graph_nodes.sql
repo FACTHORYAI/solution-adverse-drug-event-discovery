@@ -1,22 +1,23 @@
 -- Nodes of the drug and adverse-event graph (graph tables, draft 0).
 -- node_id = node_type || ':' || key, stable across runs. key is the name as every query compares it
--- (lower-cased, trimmed, runs of white space as one space); label is a name as written. A drug or
--- an event is one node however many texts name it.
+-- (see drug_event_pairs.sql); label is a name as written. A drug or an event is one node however
+-- many texts name it.
 WITH mentions AS (
-    SELECT 'Drug' AS node_type,
-           lower(trim(regexp_replace(drug, '\s+', ' ', 'g'))) AS key,
-           trim(drug) AS label
+    SELECT 'Drug' AS node_type, lower(trim(regexp_replace(translate(nfc_normalize(drug), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))) AS key, trim(regexp_replace(nfc_normalize(drug), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g')) AS label
     FROM drug_mentions
+    WHERE text_id IS NOT NULL
 
     UNION ALL
 
-    SELECT 'Drug', lower(trim(regexp_replace(drug, '\s+', ' ', 'g'))), trim(drug)
+    SELECT 'Drug', lower(trim(regexp_replace(translate(nfc_normalize(drug), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))), trim(regexp_replace(nfc_normalize(drug), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))
     FROM event_mentions
+    WHERE text_id IS NOT NULL
 
     UNION ALL
 
-    SELECT 'ADE', lower(trim(regexp_replace(event, '\s+', ' ', 'g'))), trim(event)
+    SELECT 'ADE', lower(trim(regexp_replace(translate(nfc_normalize(event), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))), trim(regexp_replace(nfc_normalize(event), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))
     FROM event_mentions
+    WHERE text_id IS NOT NULL
 )
 SELECT node_type || ':' || key AS node_id,
        node_type,

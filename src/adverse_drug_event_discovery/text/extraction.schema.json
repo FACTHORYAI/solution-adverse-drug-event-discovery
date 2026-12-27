@@ -23,7 +23,14 @@
         "properties": {
           "name": {"type": "string", "pattern": "\\S"},
           "assertion": {
-            "enum": ["present", "someone_else", "possible", "hypothetical", "conditional", "absent"]
+            "enum": [
+              "experienced",
+              "experienced_drug_unsure",
+              "unclear_if_happened",
+              "feared_or_asked",
+              "conditional",
+              "denied"
+            ]
           },
           "drugs": {"type": "array", "items": {"type": "string", "pattern": "\\S"}}
         }

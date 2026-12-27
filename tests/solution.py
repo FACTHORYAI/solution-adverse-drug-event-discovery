@@ -41,11 +41,16 @@ def values(query: str, given: dict[str, Any] | None = None) -> dict[str, Any]:
     return {p["name"]: given.get(p["name"], p.get("default")) for p in declared}
 
 
+def sql_of(query: str) -> str:
+    return (REPO / QUERIES[query]["sql"]).read_text(encoding="utf-8")
+
+
 def run(
     query: str,
     tables: dict[str, pa.Table],
     given: dict[str, Any] | None = None,
     reverse: bool = False,
+    sql: str | None = None,
 ) -> pa.Table:
     """The query's file as written, over only the tables it declares, with no way to reach a file,
     a URL or another catalog."""
@@ -61,23 +66,25 @@ def run(
         con.unregister("_input")
     con.execute("SET enable_external_access = false")
     con.execute("SET lock_configuration = true")
-    sql = (REPO / QUERIES[query]["sql"]).read_text(encoding="utf-8")
-    return con.sql(sql, params=values(query, given) or None).to_arrow_table()
+    return con.sql(sql or sql_of(query), params=values(query, given) or None).to_arrow_table()
 
 
 def run_analysis(
     criteria: dict[str, Any] | None = None,
     tables: dict[str, pa.Table] | None = None,
     reverse: bool = False,
+    changed: dict[str, str] | None = None,
 ) -> dict[str, pa.Table]:
-    """The analysis's steps in order; every kept table by its name."""
+    """The analysis's steps in order; every kept table by its name. `changed` gives other SQL for
+    a query."""
     visible = dict(tables if tables is not None else samples())
     kept: dict[str, pa.Table] = {}
     for step in ANALYSIS["step"]:
         names = {p["name"] for p in QUERIES[step["query"]]["params"]}
         given = {k: v for k, v in (criteria or {}).items() if k in names}
         given |= step.get("params", {})
-        kept[step["keep"]] = run(step["query"], visible, given, reverse=reverse)
+        sql = (changed or {}).get(step["query"])
+        kept[step["keep"]] = run(step["query"], visible, given, reverse=reverse, sql=sql)
         visible[step["keep"]] = kept[step["keep"]]
     return kept
 

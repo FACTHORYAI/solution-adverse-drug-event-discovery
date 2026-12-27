@@ -73,7 +73,7 @@ def test_the_sample_is_what_the_generator_writes() -> None:
 def answer(**changes: object) -> str:
     document = {
         "drugs": [{"name": "warfarin"}],
-        "events": [{"name": "rash", "assertion": "present", "drugs": ["warfarin"]}],
+        "events": [{"name": "rash", "assertion": "experienced", "drugs": ["warfarin"]}],
     }
     return json.dumps(document | changes)
 
@@ -86,9 +86,10 @@ def answer(**changes: object) -> str:
         answer(extra=1),
         answer(drugs="warfarin"),
         answer(drugs=[{"name": " "}]),
-        answer(events=[{"name": "rash", "assertion": "Present", "drugs": []}]),
-        answer(events=[{"name": "rash", "assertion": "present"}]),
-        answer(events=[{"name": "rash", "assertion": "present", "drugs": [1]}]),
+        answer(events=[{"name": "rash", "assertion": "Experienced", "drugs": []}]),
+        answer(events=[{"name": "rash", "assertion": "present", "drugs": []}]),
+        answer(events=[{"name": "rash", "assertion": "experienced"}]),
+        answer(events=[{"name": "rash", "assertion": "experienced", "drugs": [1]}]),
     ],
 )
 def test_an_answer_outside_the_schema_is_rejected_whole(bad: str) -> None:
@@ -121,9 +122,9 @@ def test_places_are_whole_words_in_code_points() -> None:
             {
                 "drugs": [],
                 "events": [
-                    {"name": "rash", "assertion": "present", "drugs": ["Warfarin"]},
-                    {"name": "rash", "assertion": "possible", "drugs": []},
-                    {"name": "dizziness", "assertion": "absent", "drugs": []},
+                    {"name": "rash", "assertion": "experienced", "drugs": ["Warfarin"]},
+                    {"name": "rash", "assertion": "unclear_if_happened", "drugs": []},
+                    {"name": "dizziness", "assertion": "denied", "drugs": []},
                 ],
             }
         )

@@ -26,6 +26,7 @@ from solution import (
     run,
     run_analysis,
     samples,
+    sql_of,
 )
 
 NAME = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
@@ -268,14 +269,35 @@ def test_every_text_is_in_english_and_german() -> None:
 @pytest.mark.parametrize("name", ["pages/overview.md", "pages/overview.de.md"])
 def test_the_page_says_what_the_result_is_not(name: str) -> None:
     page = Path(REPO / name).read_text("utf-8")
+    german = ".de." in name
     cause, clinical = (
-        ("Beweis", "nicht klinischen Entscheidungen")
-        if ".de." in name
-        else ("proof", "not for clinical decisions")
+        ("kein Beweis", "nicht klinischen Entscheidungen")
+        if german
+        else ("no proof", "not for clinical decisions")
     )
     assert cause in page and clinical in page
-    together = next(b for b in BLOCKS if b["node"] == "text")["text"]
-    assert cause in together["de" if ".de." in name else "en"]
+    together = next(b for b in BLOCKS if b["node"] == "text")["text"]["de" if german else "en"]
+    interval = "95-%-Konfidenzintervall" if german else "95 % confidence interval"
+    assert cause in together and interval in together and interval in page
+    assert "Nebenwirkung" not in page + json.dumps(SPEC, ensure_ascii=False)
+
+
+@pytest.mark.parametrize("name", list(QUERIES))
+def test_every_query_compares_names_and_kinds_the_same_way(name: str) -> None:
+    """One rule for names and one for kinds, written the same wherever a file lowers a text."""
+    sql = sql_of(name)
+    space = re.escape(r"[\t\n\x0b\f\r\x{85}\p{Z}]+")
+    dashes = "\u2010\u2011\u2012\u2013\u2014\u2015\u2212"
+    what = r"(?:\$?\w+|coalesce\(drug, ''\))"
+    named = re.compile(
+        rf"lower\(trim\(regexp_replace\(translate\(nfc_normalize\({what}\), "
+        rf"'{dashes}', '-------'\), '{space}', ' ', 'g'\)\)\)"
+    )
+    kind = re.compile(
+        r"lower\(trim\(regexp_replace\(coalesce\(assertion, ''\), "
+        rf"'{space}', ' ', 'g'\)\)\)"
+    )
+    assert sql.count("lower(") == len(named.findall(sql)) + len(kind.findall(sql))
 
 
 def test_the_jobs_of_the_manifest_are_the_jobs_of_the_package() -> None:

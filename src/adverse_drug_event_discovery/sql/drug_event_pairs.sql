@@ -1,72 +1,87 @@
--- Drug-event pairs with their reporting odds ratio (ROR) and its 95 % interval.
+-- Drug-event pairs with their reporting odds ratio (ROR) and its 95 % confidence interval.
 --
--- One report is one text (text_id). A mention counts when its assertion is one the parameters
--- include; by default 'present' and 'someone_else', the two that say the event happened. A drug
--- counts in a report when the text ties a counted event to it; a drug the text only names does
--- not. The reports of the 2x2 table are the texts with at least one such drug-event link.
+-- A tie is a text that ties this drug to this event, in a mention of a counted kind:
+--   experienced             always counted
+--   experienced_drug_unsure the event happened, the drug is only suspected: counted unless
+--                           $include_drug_unsure is off
+--   unclear_if_happened, feared_or_asked, conditional
+--                           counted only when $include_uncertain is on
+--   denied                  never counted
+-- An event the text ties to no drug is in no tie, and drugs and events of one text are never
+-- crossed. One report is one text_id; the reports of the 2x2 table are those with a tie.
 --
---   reports     = a   reports with the drug and the event
---   drug_only   = b   with the drug, without the event
---   event_only  = c   with the event, without the drug
---   neither     = d   with neither;  total = a + b + c + d
+--   reports     = a   reports that tie the drug and the event
+--   drug_only   = b   the other reports with this drug
+--   event_only  = c   the reports with this event and without this drug
+--   neither     = d   the rest;  total = a + b + c + d
+--
+-- A report that has the drug and the event, each tied to something else, is in b.
 --
 --   ROR = (a * d) / (b * c)
---   95 % interval = exp( ln(ROR) -/+ 1.959963984540054 * sqrt(1/a + 1/b + 1/c + 1/d) )
+--   95 % confidence interval = exp( ln(ROR) -/+ 1.959963984540054 * sqrt(1/a + 1/b + 1/c + 1/d) )
 --
--- When b, c or d is 0, 0.5 is added to all four cells (Haldane-Anscombe) and half_added says so.
--- A pair with fewer than $min_reports reports (a) gets no ratio and no interval.
+-- When b, c or d is 0, 0.5 is added to all four (Haldane-Anscombe) and half_added says so. A pair
+-- with fewer than $min_reports reports (a) gets no ratio. Within 0.995 to 1.005 the lower end has
+-- three decimals, rounded away from 1, so that it reads above 1 exactly when above_expected is true.
+-- Other values are rounded to two decimals as floor(x * 100 + 0.5) / 100, the same on any machine.
 --
--- Names are compared lower-cased, trimmed, with runs of white space as one space, in every query.
-WITH counted AS (
+-- Names are compared in every query as: NFC, every dash a hyphen, every run of white space one
+-- space, trimmed, lower-cased. Rows without a text_id are left out.
+WITH noted AS (
     SELECT text_id,
-           lower(trim(regexp_replace(event, '\s+', ' ', 'g'))) AS event,
-           lower(trim(regexp_replace(coalesce(drug, ''), '\s+', ' ', 'g'))) AS drug
+           lower(trim(regexp_replace(translate(nfc_normalize(event), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))) AS event,
+           lower(trim(regexp_replace(translate(nfc_normalize(coalesce(drug, '')), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))) AS drug,
+           lower(trim(regexp_replace(coalesce(assertion, ''), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))) AS assertion
     FROM event_mentions
-    WHERE CASE lower(trim(assertion))
-              WHEN 'present' THEN $include_present
-              WHEN 'someone_else' THEN $include_someone_else
-              WHEN 'possible' THEN $include_possible
-              WHEN 'hypothetical' THEN $include_hypothetical
-              WHEN 'conditional' THEN $include_conditional
-              WHEN 'absent' THEN $include_absent
-              ELSE false
-          END
+    WHERE text_id IS NOT NULL
 ),
-report_drugs AS (
-    SELECT DISTINCT text_id, drug FROM counted WHERE drug <> '' AND event <> ''
+ties AS (
+    SELECT DISTINCT text_id, drug, event
+    FROM noted
+    WHERE drug <> '' AND event <> '' AND CASE assertion
+        WHEN 'experienced' THEN true
+        WHEN 'experienced_drug_unsure' THEN $include_drug_unsure
+        WHEN 'unclear_if_happened' THEN $include_uncertain
+        WHEN 'feared_or_asked' THEN $include_uncertain
+        WHEN 'conditional' THEN $include_uncertain
+        ELSE false
+    END
 ),
-reports_counted AS (
-    SELECT DISTINCT text_id FROM report_drugs
+drug_reports AS (
+    SELECT DISTINCT text_id, drug FROM ties
 ),
-report_events AS (
-    SELECT DISTINCT text_id, event
-    FROM counted SEMI JOIN reports_counted USING (text_id)
-    WHERE event <> ''
-),
-drug_totals AS (
-    SELECT drug, count(*) AS reports FROM report_drugs GROUP BY drug
-),
-event_totals AS (
-    SELECT event, count(*) AS reports FROM report_events GROUP BY event
-),
-together AS (
-    SELECT d.drug, e.event, count(*) AS reports
-    FROM report_drugs AS d
-    JOIN report_events AS e USING (text_id)
-    GROUP BY d.drug, e.event
+event_reports AS (
+    SELECT DISTINCT text_id, event FROM ties
 ),
 total AS (
-    SELECT count(*) AS reports FROM reports_counted
+    SELECT count(DISTINCT text_id) AS reports FROM ties
+),
+drug_totals AS (
+    SELECT drug, count(*) AS reports FROM drug_reports GROUP BY drug
+),
+event_totals AS (
+    SELECT event, count(*) AS reports FROM event_reports GROUP BY event
+),
+tied AS (
+    SELECT drug, event, count(*) AS reports FROM ties GROUP BY drug, event
+),
+-- the reports with both the drug and the event, tied to each other or not
+named AS (
+    SELECT d.drug, e.event, count(*) AS reports
+    FROM drug_reports AS d
+    JOIN event_reports AS e USING (text_id)
+    GROUP BY d.drug, e.event
 ),
 cells AS (
     SELECT t.drug,
            t.event,
            t.reports,
            d.reports - t.reports AS drug_only,
-           e.reports - t.reports AS event_only,
-           total.reports - d.reports - e.reports + t.reports AS neither,
+           e.reports - n.reports AS event_only,
+           total.reports - d.reports - (e.reports - n.reports) AS neither,
            total.reports AS total
-    FROM together AS t
+    FROM tied AS t
+    JOIN named AS n USING (drug, event)
     JOIN drug_totals AS d USING (drug)
     JOIN event_totals AS e USING (event)
     CROSS JOIN total
@@ -89,6 +104,10 @@ logs AS (
            ) AS half_width
     FROM corrected
 ),
+bounds AS (
+    SELECT *, exp(ln(ratio) - half_width) AS low, exp(ln(ratio) + half_width) AS high
+    FROM logs
+),
 pairs AS (
     SELECT drug || ' – ' || event AS pair,
            drug,
@@ -98,18 +117,23 @@ pairs AS (
            event_only,
            neither,
            total,
-           CASE WHEN enough THEN round(ratio, 2) END AS ror,
-           CASE WHEN enough THEN round(exp(ln(ratio) - half_width), 2) END AS ror_low,
-           CASE WHEN enough THEN round(exp(ln(ratio) + half_width), 2) END AS ror_high,
+           CASE WHEN enough THEN floor(ratio * 100 + 0.5) / 100 END AS ror,
+           CASE
+               WHEN NOT enough THEN NULL
+               WHEN low >= 0.995 AND low < 1.005 AND low > 1 THEN ceil(low * 1000) / 1000
+               WHEN low >= 0.995 AND low < 1.005 THEN floor(low * 1000) / 1000
+               ELSE floor(low * 100 + 0.5) / 100
+           END AS ror_low,
+           CASE WHEN enough THEN floor(high * 100 + 0.5) / 100 END AS ror_high,
            enough AS enough_reports,
-           CASE WHEN enough THEN exp(ln(ratio) - half_width) > 1 END AS above_expected,
-           enough AND zero_cell AS half_added
-    FROM logs
+           CASE WHEN enough THEN low > 1 END AS above_expected,
+           CASE WHEN enough THEN zero_cell END AS half_added
+    FROM bounds
 )
 SELECT pair, drug, event, reports, drug_only, event_only, neither, total,
        ror, ror_low, ror_high, enough_reports, above_expected, half_added
 FROM pairs
-WHERE contains(drug, lower(trim(regexp_replace($drug, '\s+', ' ', 'g'))))
-  AND contains(event, lower(trim(regexp_replace($event, '\s+', ' ', 'g'))))
+WHERE contains(drug, lower(trim(regexp_replace(translate(nfc_normalize($drug), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))))
+  AND contains(event, lower(trim(regexp_replace(translate(nfc_normalize($event), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))))
   AND (NOT $only_above OR coalesce(above_expected, false))
 ORDER BY ror_low DESC NULLS LAST, reports DESC, drug, event

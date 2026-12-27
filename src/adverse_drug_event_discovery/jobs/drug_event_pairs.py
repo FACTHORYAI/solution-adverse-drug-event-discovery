@@ -18,12 +18,8 @@ OUTPUTS = ("pairs",)
 class Params:
     """The criteria of the analysis; see sql/drug_event_pairs.sql."""
 
-    include_present: bool = True
-    include_someone_else: bool = True
-    include_possible: bool = False
-    include_hypothetical: bool = False
-    include_conditional: bool = False
-    include_absent: bool = False
+    include_drug_unsure: bool = True
+    include_uncertain: bool = False
     drug: str = ""
     event: str = ""
     min_reports: int = 3

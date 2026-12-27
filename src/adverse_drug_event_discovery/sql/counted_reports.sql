@@ -1,33 +1,35 @@
--- The reports the 2x2 tables count: each text with at least one drug-event link of a counted kind,
--- with its drugs, its events and the text. Counting follows drug_event_pairs.sql.
-WITH counted AS (
+-- The reports the 2x2 tables count: each text that ties a drug to an event in a mention of a
+-- counted kind, with the drugs and events of those ties and the text. Counting follows
+-- drug_event_pairs.sql.
+WITH noted AS (
     SELECT text_id,
-           lower(trim(regexp_replace(event, '\s+', ' ', 'g'))) AS event,
-           lower(trim(regexp_replace(coalesce(drug, ''), '\s+', ' ', 'g'))) AS drug
+           lower(trim(regexp_replace(translate(nfc_normalize(event), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))) AS event,
+           lower(trim(regexp_replace(translate(nfc_normalize(coalesce(drug, '')), '‐‑‒–—―−', '-------'), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))) AS drug,
+           lower(trim(regexp_replace(coalesce(assertion, ''), '[\t\n\x0b\f\r\x{85}\p{Z}]+', ' ', 'g'))) AS assertion
     FROM event_mentions
-    WHERE CASE lower(trim(assertion))
-              WHEN 'present' THEN $include_present
-              WHEN 'someone_else' THEN $include_someone_else
-              WHEN 'possible' THEN $include_possible
-              WHEN 'hypothetical' THEN $include_hypothetical
-              WHEN 'conditional' THEN $include_conditional
-              WHEN 'absent' THEN $include_absent
-              ELSE false
-          END
+    WHERE text_id IS NOT NULL
 ),
-reports_counted AS (
-    SELECT DISTINCT text_id FROM counted WHERE drug <> '' AND event <> ''
+ties AS (
+    SELECT DISTINCT text_id, drug, event
+    FROM noted
+    WHERE drug <> '' AND event <> '' AND CASE assertion
+        WHEN 'experienced' THEN true
+        WHEN 'experienced_drug_unsure' THEN $include_drug_unsure
+        WHEN 'unclear_if_happened' THEN $include_uncertain
+        WHEN 'feared_or_asked' THEN $include_uncertain
+        WHEN 'conditional' THEN $include_uncertain
+        ELSE false
+    END
 ),
 items AS (
     SELECT text_id,
-           coalesce(list(DISTINCT drug ORDER BY drug) FILTER (WHERE drug <> '' AND event <> ''),
-                    []) AS drugs,
-           list(DISTINCT event ORDER BY event) FILTER (WHERE event <> '') AS events
-    FROM counted SEMI JOIN reports_counted USING (text_id)
+           list(DISTINCT drug ORDER BY drug) AS drugs,
+           list(DISTINCT event ORDER BY event) AS events
+    FROM ties
     GROUP BY text_id
 ),
 texts AS (
-    SELECT text_id, min(text) AS text FROM reports GROUP BY text_id
+    SELECT text_id, min(text) AS text FROM reports WHERE text_id IS NOT NULL GROUP BY text_id
 )
 SELECT i.text_id, i.drugs, i.events, t.text
 FROM items AS i

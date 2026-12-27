@@ -4,15 +4,18 @@ Diese Lösung liest kurze Texte über Arzneimittel, etwa Forenbeiträge und Anru
 
 ## Was sie beantwortet
 
-Wird ein Arzneimittel häufiger zusammen mit einer Nebenwirkung berichtet als die anderen Arzneimittel? Und hat jemand das Ereignis erlebt, oder wurde es nur befürchtet, vermutet oder verneint? Die App listet jedes Arzneimittel und Ereignis mit seiner Reporting Odds Ratio, zeigt die vier Zahlen dahinter und zeigt die Texte mit markiertem Arzneimittel und Ereignis.
+Wird ein unerwünschtes Ereignis bei einem Arzneimittel häufiger berichtet als bei den anderen Arzneimitteln in denselben Texten? Und hat jemand das Ereignis erlebt, oder wurde es nur befürchtet, ist unklar oder wurde verneint? Die App listet jedes Arzneimittel und Ereignis mit seiner Reporting Odds Ratio (ROR), zeigt die vier Zahlen dahinter und zeigt Texte mit markiertem Arzneimittel und Ereignis.
 
-## Wie die Kennzahl gezählt wird
+## Wie die ROR gezählt wird
 
-- Eine Meldung ist ein Text. Ein Text zählt, wenn er ein Arzneimittel mit einem Ereignis einer von Ihnen gewählten Art verbindet.
-- Voreingestellt sind Ereignisse, die die schreibende Person selbst oder eine andere Person erlebt hat. Vermutete, befürchtete, erfragte, bedingte und verneinte Ereignisse zählen erst, wenn Sie sie wählen.
-- Für ein Arzneimittel und ein Ereignis werden die Meldungen in vier Gruppen geteilt: mit beiden, nur mit dem Arzneimittel, nur mit dem Ereignis und mit keinem. Die Reporting Odds Ratio ist (beide × keines) geteilt durch (nur Arzneimittel × nur Ereignis).
-- Das 95-%-Intervall wird auf dem Logarithmus der Kennzahl berechnet. Ist eine der vier Zahlen 0, wird zu jeder 0,5 addiert.
-- Ein Paar mit weniger Meldungen als der Mindestzahl, voreingestellt 3, bekommt keine Kennzahl.
+- Eine Meldung ist ein Text. Arzneimittel und Ereignis zählen nur gemeinsam, wo der Text dieses Arzneimittel mit diesem Ereignis verbindet. Zwei Personen in einem Text, jede mit Arzneimittel und Ereignis, werden nicht über Kreuz gezählt. Ein Ereignis, das der Text mit keinem Arzneimittel verbindet, zählt nirgends.
+- Erlebte Ereignisse zählen, ob die schreibende oder eine andere Person sie erlebt hat. Auch ein eingetretenes Ereignis, bei dem das Arzneimittel nur vermutet wird, zählt, solange Sie es nicht abwählen. Unklare, befürchtete, erfragte und bedingte Ereignisse zählen erst, wenn Sie sie wählen. Verneinte Ereignisse zählen nie.
+- Die Meldungen sind die Texte mit mindestens einer solchen Verbindung. Für ein Arzneimittel und ein Ereignis werden sie in vier Gruppen geteilt: die beide verbinden (a), die übrigen mit diesem Arzneimittel (b), die mit diesem Ereignis und ohne dieses Arzneimittel (c) und der Rest (d).
+- Die ROR ist (a × d) geteilt durch (b × c). 1 bedeutet kein Unterschied.
+- Ihr 95-%-Konfidenzintervall wird auf dem Logarithmus der ROR berechnet. „Über Erwartung“ heißt, dass das ganze Intervall über 1 liegt.
+- Ist eine der vier Zahlen 0, wird zu jeder 0,5 addiert, und die Tabelle markiert das Paar mit „Nullzelle“. Eine solche ROR ist unsicher.
+- Ein Paar mit weniger Meldungen als der Mindestzahl, voreingestellt 3, bekommt keine ROR.
+- Es werden viele Paare zugleich geprüft, einige liegen daher zufällig über Erwartung.
 - Das Verfahren ist beschrieben bei Rothman, Lanes und Sacks, Pharmacoepidemiology and Drug Safety 13 (2004), 519–523.
 
 ## Welche Daten sie liest
@@ -21,8 +24,8 @@ Sie liest die Texte und die vorher daraus gewonnenen Arzneimittel und Ereignisse
 
 ## Grenzen
 
-- Werden Arzneimittel und Ereignis gemeinsam berichtet, ist das kein Beweis, dass das Arzneimittel das Ereignis verursacht hat.
-- Eine Kennzahl aus Meldungen sagt nichts darüber, wie oft ein Ereignis bei Menschen auftritt, die ein Arzneimittel nehmen.
-- Namen werden so verglichen, wie sie geschrieben sind, ohne Rücksicht auf Groß- und Kleinschreibung und überzählige Leerzeichen. Handelsname und Wirkstoffname werden getrennt gezählt, ebenso zwei Wörter für dasselbe Ereignis.
-- Die Ergebnisse hängen davon ab, wie gut Arzneimittel, Ereignisse und Arten aus den Texten gelesen wurden.
+- Werden Arzneimittel und Ereignis gemeinsam berichtet, ist das kein Beweis für einen ursächlichen Zusammenhang.
+- Eine ROR aus Meldungen sagt nichts darüber, wie oft ein Ereignis bei Menschen auftritt, die ein Arzneimittel nehmen.
+- Namen werden so verglichen, wie sie geschrieben sind, ohne Rücksicht auf Groß- und Kleinschreibung, überzählige Leerzeichen und die Art des Bindestrichs. Handelsname und Wirkstoffname werden getrennt gezählt, ebenso zwei Wörter für dasselbe Ereignis.
+- Die Ergebnisse hängen davon ab, wie gut Arzneimittel, Ereignisse und ihre Verbindungen aus den Texten gelesen wurden.
 - Die Ergebnisse dienen der Forschung und der Auswertung, nicht klinischen Entscheidungen.

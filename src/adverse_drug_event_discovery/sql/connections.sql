@@ -1,13 +1,32 @@
 -- The network: one line from a drug to an event for each listed pair reported more often than
--- expected (the lower end of its 95 % interval is above 1). A line is no proof of a cause.
-SELECT 'drug:' || drug AS source_id,
-       drug AS source_label,
-       'Drug' AS source_type,
-       'event:' || event AS target_id,
-       event AS target_label,
-       'Event' AS target_type,
-       'reported with' AS relationship,
-       reports
-FROM pairs
-WHERE above_expected
-ORDER BY source_id, target_id
+-- expected. A line is no proof of a cause. A node's strength is the highest lower end (ror_low) of
+-- its lines; only lines whose two ends are among the $max_nodes strongest nodes are here, strongest
+-- first, and nodes_total says how many nodes there are in all.
+WITH lines AS (
+    SELECT 'drug:' || drug AS source_id,
+           drug AS source_label,
+           'Drug' AS source_type,
+           'event:' || event AS target_id,
+           event AS target_label,
+           'Event' AS target_type,
+           reports,
+           ror_low
+    FROM pairs
+    WHERE above_expected
+),
+ends AS (
+    SELECT source_id AS id, ror_low FROM lines
+    UNION ALL
+    SELECT target_id, ror_low FROM lines
+),
+nodes AS (
+    SELECT id, max(ror_low) AS strength FROM ends GROUP BY id
+),
+kept AS (
+    SELECT id FROM nodes
+    QUALIFY row_number() OVER (ORDER BY strength DESC, id) <= $max_nodes
+)
+SELECT l.*, (SELECT count(*) FROM nodes) AS nodes_total
+FROM lines AS l
+WHERE l.source_id IN (SELECT id FROM kept) AND l.target_id IN (SELECT id FROM kept)
+ORDER BY l.ror_low DESC, l.reports DESC, l.source_id, l.target_id
