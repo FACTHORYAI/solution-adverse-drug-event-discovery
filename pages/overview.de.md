@@ -22,6 +22,16 @@ Wird ein unerwünschtes Ereignis bei einem Arzneimittel häufiger berichtet als 
 
 Sie liest die Texte und die vorher daraus gewonnenen Arzneimittel und Ereignisse, jeweils mit ihrer Stelle im Text. Die Beispieltexte sind erfunden. Die Paare, die darin auffallen, wurden absichtlich hineingelegt und sagen nichts über ein Arzneimittel aus.
 
+## Mit eigenen Daten
+
+Die App liest drei Tabellen. Laden Sie sie im Datenkatalog aus einer Datei oder verwenden Sie eine Quelle, die Ihr Administrator angebunden hat, und wählen Sie sie dann auf der Seite der App unter **Daten**.
+
+- **Texte:** eine Zeile je Text, mit einer Kennung und dem Text.
+- **Ereignisse:** eine Zeile je Ereignis, das ein Text nennt, und Arzneimittel, mit dem er es verbindet, mit der Kennung des Textes, der Stelle darin und der Art, wie das Ereignis berichtet wird: erlebt, erlebt mit nur vermutetem Arzneimittel, unklar, befürchtet oder erfragt, nur unter einer Bedingung oder verneint.
+- **Arzneimittel:** eine Zeile je Stelle, an der ein Text ein Arzneimittel nennt, mit der Kennung des Textes.
+
+Ereignisse und Arzneimittel liest ein Schritt zur Textauswertung, den Ihre Organisation betreibt, aus den Texten. Diese App liest sie nicht selbst heraus. Fehlt eine Spalte oder lässt sich ein Wert nicht lesen, hält die App vor der Ausführung an und nennt die Spalte. Heißen Ihre Spalten anders, bitten Sie den Agenten, die App auf Ihren Tabellen auszuführen: Er schlägt vor, welche Spalte welche ist, und Sie bestätigen das, bevor etwas läuft.
+
 ## Grenzen
 
 - Werden Arzneimittel und Ereignis gemeinsam berichtet, ist das kein Beweis für einen ursächlichen Zusammenhang.

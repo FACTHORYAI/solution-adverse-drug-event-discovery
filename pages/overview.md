@@ -22,6 +22,16 @@ Is an adverse event reported with a drug more often than with all other drugs? A
 
 It reads the texts, and the drugs and events taken from them beforehand, each with its place in the text. The sample texts are invented. The pairs that stand out in them were put there on purpose, so they say nothing about any medicine.
 
+## Using your own data
+
+The app reads three tables. Load them in the data catalog from a file, or use a source your administrator connected, then choose them under **Data** on the app's page.
+
+- **Texts:** one row per text, with an id and the text.
+- **Events:** one row per event a text mentions and drug it ties the event to, with the id of the text, the place in it, and how the event is reported: experienced, experienced with the drug only suspected, unclear, feared or asked about, under a condition, or denied.
+- **Drugs:** one row per place a text names a drug, with the id of the text.
+
+A text-extraction step your organisation runs reads the events and drugs out of the texts. This app does not do that itself. A missing column, or a value that cannot be read, stops the app before it runs, and it says which column. If your columns are named differently, ask the agent to run the app on your tables: it proposes which column is which, and you accept that before anything runs.
+
 ## Limits
 
 - That a drug and an event are reported together is no proof that the drug caused the event.
