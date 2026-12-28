@@ -37,8 +37,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="adverse_drug_event_discovery",
         description=(
-            "Find adverse drug events and the drugs they follow in conversational text, "
-            "and analyse them as tables."
+            "Find the drugs and adverse events named in conversational texts, and which are "
+            "reported together more often than expected."
         ),
     )
     subparsers = parser.add_subparsers(dest="job", required=True)

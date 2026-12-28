@@ -1,0 +1,608 @@
+{
+  "v": 1,
+  "blocks": [
+    {
+      "section": "together",
+      "block": {
+        "v": 1,
+        "node": "text",
+        "text": {
+          "en": "A pair is counted once for each text that ties its drug to its event, and each pair is compared with all other counted pairs. The pairs whose 95 % confidence interval has the highest lower limit come first. The interval is the range of ratios the counts allow: from few reports it is wide and its lower limit low. That a drug and an event are reported together is no proof that the drug caused the event. For research, not for clinical decisions.",
+          "de": "Ein Paar wird je Text, der sein Arzneimittel mit seinem Ereignis verbindet, einmal gezählt, und jedes Paar wird mit allen übrigen gezählten Paaren verglichen. Oben stehen die Paare, deren 95-%-Konfidenzintervall die höchste untere Grenze hat. Das Intervall ist der Bereich der Werte, die zu den Zahlen passen: Bei wenigen Meldungen ist es breit und seine untere Grenze niedrig. Werden Arzneimittel und Ereignis gemeinsam berichtet, ist das kein Beweis für einen ursächlichen Zusammenhang. Für die Forschung, nicht für klinische Entscheidungen."
+        }
+      }
+    },
+    {
+      "section": "together",
+      "block": {
+        "v": 1,
+        "node": "table",
+        "title": {
+          "en": "Drugs and events, highest lower limit first",
+          "de": "Arzneimittel und Ereignisse, höchste untere Grenze zuerst"
+        },
+        "binding": {
+          "v": 1,
+          "source": {
+            "kind": "table",
+            "id": "pairs"
+          },
+          "columns": [
+            "pair",
+            "reports",
+            "ror",
+            "ror_low",
+            "ror_high",
+            "half_added",
+            "enough_reports",
+            "above_expected"
+          ],
+          "sort": [
+            {
+              "by": "ror_low",
+              "desc": true
+            },
+            {
+              "by": "reports",
+              "desc": true
+            },
+            {
+              "by": "pair"
+            }
+          ],
+          "limit": 5000
+        },
+        "select": {
+          "param": "pair",
+          "column": "pair"
+        },
+        "labels": {
+          "pair": {
+            "en": "Drug – event",
+            "de": "Arzneimittel – Ereignis"
+          },
+          "reports": {
+            "en": "Reports",
+            "de": "Meldungen"
+          },
+          "ror": {
+            "en": "ROR",
+            "de": "ROR"
+          },
+          "ror_low": {
+            "en": "95 % from",
+            "de": "95 % von"
+          },
+          "ror_high": {
+            "en": "95 % to",
+            "de": "95 % bis"
+          },
+          "half_added": {
+            "en": "Zero cell",
+            "de": "Nullzelle"
+          },
+          "enough_reports": {
+            "en": "Enough reports",
+            "de": "Genug"
+          },
+          "above_expected": {
+            "en": "Above expected",
+            "de": "Über Erwartung"
+          }
+        }
+      }
+    },
+    {
+      "section": "criteria",
+      "block": {
+        "v": 1,
+        "node": "criteria",
+        "title": {
+          "en": "Criteria of this run",
+          "de": "Kriterien dieser Ausführung"
+        },
+        "labels": {
+          "include_drug_unsure": {
+            "en": "Count events where the drug is only suspected",
+            "de": "Ereignisse mit nur vermutetem Arzneimittel zählen"
+          },
+          "include_uncertain": {
+            "en": "Count unclear, feared or conditional events",
+            "de": "Unklare, befürchtete oder bedingte Ereignisse zählen"
+          },
+          "drug": {
+            "en": "Drug name contains",
+            "de": "Arzneimittelname enthält"
+          },
+          "event": {
+            "en": "Event name contains",
+            "de": "Ereignisname enthält"
+          },
+          "min_reports": {
+            "en": "Fewest reports for a ratio",
+            "de": "Mindestzahl an Meldungen für eine ROR"
+          },
+          "only_above": {
+            "en": "Only pairs above expected",
+            "de": "Nur häufiger als erwartet berichtete Paare"
+          }
+        }
+      }
+    },
+    {
+      "section": "reading",
+      "block": {
+        "v": 1,
+        "node": "text",
+        "text": {
+          "en": "The reporting odds ratio (ROR) compares how often this event is among this drug's counted pairs with how often it is among those of all other drugs: 1 means no difference. “Above expected” means that the whole 95 % confidence interval is above 1. A pair with fewer than {criteria.min_reports} reports has no ratio. “Zero cell” marks a ratio where one of the four counts of its 2×2 table is 0, so that 0.5 was added to each: it is unstable. The interval takes the counted pairs as independent; where one text ties several, it is somewhat too narrow. Many pairs are tested at once, so some stand above expected by chance.",
+          "de": "Die Reporting Odds Ratio (ROR) vergleicht, wie oft dieses Ereignis unter den gezählten Paaren dieses Arzneimittels vorkommt, mit seinem Anteil unter denen aller anderen Arzneimittel: 1 bedeutet kein Unterschied. „Über Erwartung“ heißt, dass das ganze 95-%-Konfidenzintervall über 1 liegt. Ein Paar mit weniger als {criteria.min_reports} Meldungen bekommt keine ROR. „Nullzelle“ markiert eine ROR, bei der eine der vier Zahlen der Vierfeldertafel 0 ist und deshalb zu jeder 0,5 addiert wurde: Sie ist unsicher. Das Intervall nimmt die gezählten Paare als unabhängig an; wo ein Text mehrere verbindet, ist es etwas zu eng. Es werden viele Paare zugleich geprüft, einige liegen daher zufällig über Erwartung."
+        }
+      }
+    },
+    {
+      "section": "behind",
+      "block": {
+        "v": 1,
+        "node": "text",
+        "text": {
+          "en": "Pick a pair in the table above. Its 2×2 table counts pairs: this pair; this drug with another event; this event with another drug; all other pairs. The texts below show up to 10 of each of the first three, the last two only for pairs with a ratio. The heading of each text names the pair it ties.",
+          "de": "Wählen Sie oben in der Tabelle ein Paar. Seine Vierfeldertafel zählt Paare: dieses Paar; dieses Arzneimittel mit einem anderen Ereignis; dieses Ereignis mit einem anderen Arzneimittel; alle übrigen Paare. Die Texte darunter zeigen je bis zu 10 der ersten drei, die letzten beiden nur bei Paaren mit ROR. Die Überschrift jedes Textes nennt das Paar, das er verbindet."
+        }
+      }
+    },
+    {
+      "section": "behind",
+      "block": {
+        "v": 1,
+        "node": "table",
+        "title": {
+          "en": "The 2×2 table of the picked pair, in counted pairs",
+          "de": "Vierfeldertafel des gewählten Paars, in gezählten Paaren"
+        },
+        "binding": {
+          "v": 1,
+          "source": {
+            "kind": "table",
+            "id": "pairs"
+          },
+          "columns": [
+            "reports",
+            "drug_other_event",
+            "event_other_drug",
+            "other_pairs",
+            "all_pairs",
+            "half_added"
+          ],
+          "where": [
+            {
+              "column": "pair",
+              "op": "=",
+              "value": {
+                "param": "pair"
+              }
+            }
+          ],
+          "limit": 1
+        },
+        "labels": {
+          "reports": {
+            "en": "This pair",
+            "de": "Dieses Paar"
+          },
+          "drug_other_event": {
+            "en": "Other event",
+            "de": "Anderes Ereignis"
+          },
+          "event_other_drug": {
+            "en": "Other drug",
+            "de": "Anderes Arzneimittel"
+          },
+          "other_pairs": {
+            "en": "Other pairs",
+            "de": "Übrige Paare"
+          },
+          "all_pairs": {
+            "en": "All pairs",
+            "de": "Alle Paare"
+          },
+          "half_added": {
+            "en": "Zero cell",
+            "de": "Nullzelle"
+          }
+        }
+      }
+    },
+    {
+      "section": "behind",
+      "block": {
+        "v": 1,
+        "node": "passages",
+        "title": {
+          "en": "Texts behind the picked pair (shown/all of each group)",
+          "de": "Texte zum gewählten Paar (gezeigt/alle je Gruppe)"
+        },
+        "binding": {
+          "v": 1,
+          "source": {
+            "kind": "table",
+            "id": "pair_evidence"
+          },
+          "columns": [
+            "cell",
+            "heading",
+            "report",
+            "start_offset",
+            "end_offset",
+            "label",
+            "kind",
+            "text"
+          ],
+          "where": [
+            {
+              "column": "pair",
+              "op": "=",
+              "value": {
+                "param": "pair"
+              }
+            }
+          ],
+          "sort": [
+            {
+              "by": "cell"
+            },
+            {
+              "by": "report"
+            },
+            {
+              "by": "start_offset"
+            },
+            {
+              "by": "end_offset"
+            }
+          ],
+          "limit": 5000
+        },
+        "encode": {
+          "note": "report",
+          "date": "heading",
+          "text": "text",
+          "start": "start_offset",
+          "end": "end_offset",
+          "label": "label",
+          "kind": "kind"
+        },
+        "value_labels": {
+          "kind": {
+            "drug:both": {
+              "en": "drug · this pair",
+              "de": "Arzneimittel · dieses Paar"
+            },
+            "drug:drug_other": {
+              "en": "drug · this drug, another event",
+              "de": "Arzneimittel · dieses Arzneimittel, anderes Ereignis"
+            },
+            "drug:event_other": {
+              "en": "drug · this event, another drug",
+              "de": "Arzneimittel · dieses Ereignis, anderes Arzneimittel"
+            },
+            "event": {
+              "en": "event",
+              "de": "Ereignis"
+            },
+            "experienced": {
+              "en": "event: experienced",
+              "de": "Ereignis: erlebt"
+            },
+            "experienced_drug_unsure": {
+              "en": "event: experienced, drug only suspected",
+              "de": "Ereignis: erlebt, Arzneimittel nur vermutet"
+            },
+            "unclear_if_happened": {
+              "en": "event: unclear whether it happened",
+              "de": "Ereignis: unklar, ob es auftrat"
+            },
+            "feared_or_asked": {
+              "en": "event: feared or asked about",
+              "de": "Ereignis: befürchtet oder erfragt"
+            },
+            "conditional": {
+              "en": "event: only under a condition",
+              "de": "Ereignis: nur unter einer Bedingung"
+            },
+            "denied": {
+              "en": "event: denied",
+              "de": "Ereignis: verneint"
+            }
+          }
+        }
+      }
+    },
+    {
+      "section": "kinds",
+      "block": {
+        "v": 1,
+        "node": "text",
+        "text": {
+          "en": "Every event mention is here, of every kind, the denied ones too, for the drug and event names in the criteria. These are mentions, not the reports of a pair. The ratios never count denied events; the criteria say which other kinds they count. Choose a kind in the list at the chart to read its mentions.",
+          "de": "Hier steht jede Nennung eines Ereignisses, jeder Art, auch die verneinten, für die Arzneimittel- und Ereignisnamen aus den Kriterien. Das sind Nennungen, nicht die Meldungen eines Paars. Verneinte Ereignisse gehen nie in die ROR ein; welche anderen Arten zählen, sagen die Kriterien. Wählen Sie in der Liste am Diagramm eine Art, um ihre Nennungen zu lesen."
+        }
+      }
+    },
+    {
+      "section": "kinds",
+      "block": {
+        "v": 1,
+        "node": "datachart",
+        "mark": "bar",
+        "orientation": "horizontal",
+        "title": {
+          "en": "Event mentions by kind",
+          "de": "Nennungen von Ereignissen nach Art"
+        },
+        "binding": {
+          "v": 1,
+          "source": {
+            "kind": "table",
+            "id": "mention_kinds"
+          },
+          "columns": [
+            "how_reported",
+            "mentions"
+          ],
+          "limit": 20
+        },
+        "select": {
+          "param": "kind",
+          "column": "how_reported"
+        },
+        "encode": {
+          "x": "how_reported",
+          "y": [
+            {
+              "field": "mentions",
+              "aggregate": "sum",
+              "label": {
+                "en": "Mentions",
+                "de": "Nennungen"
+              }
+            }
+          ]
+        },
+        "x_order": [
+          "experienced",
+          "experienced_drug_unsure",
+          "unclear_if_happened",
+          "feared_or_asked",
+          "conditional",
+          "denied"
+        ],
+        "value_labels": {
+          "how_reported": {
+            "experienced": {
+              "en": "experienced",
+              "de": "erlebt"
+            },
+            "experienced_drug_unsure": {
+              "en": "experienced, drug only suspected",
+              "de": "erlebt, Arzneimittel nur vermutet"
+            },
+            "unclear_if_happened": {
+              "en": "unclear whether it happened",
+              "de": "unklar, ob es auftrat"
+            },
+            "feared_or_asked": {
+              "en": "feared or asked about",
+              "de": "befürchtet oder erfragt"
+            },
+            "conditional": {
+              "en": "only under a condition",
+              "de": "nur unter einer Bedingung"
+            },
+            "denied": {
+              "en": "denied",
+              "de": "verneint"
+            }
+          }
+        }
+      }
+    },
+    {
+      "section": "kinds",
+      "block": {
+        "v": 1,
+        "node": "passages",
+        "title": {
+          "en": "Mentions of the chosen kind",
+          "de": "Nennungen der gewählten Art"
+        },
+        "binding": {
+          "v": 1,
+          "source": {
+            "kind": "table",
+            "id": "mention_evidence"
+          },
+          "columns": [
+            "how_reported",
+            "text_id",
+            "start_offset",
+            "end_offset",
+            "label",
+            "text"
+          ],
+          "where": [
+            {
+              "column": "how_reported",
+              "op": "=",
+              "value": {
+                "param": "kind"
+              }
+            }
+          ],
+          "sort": [
+            {
+              "by": "text_id"
+            },
+            {
+              "by": "start_offset"
+            },
+            {
+              "by": "end_offset"
+            }
+          ],
+          "limit": 5000
+        },
+        "encode": {
+          "note": "text_id",
+          "text": "text",
+          "start": "start_offset",
+          "end": "end_offset",
+          "label": "label",
+          "kind": "how_reported"
+        },
+        "value_labels": {
+          "how_reported": {
+            "experienced": {
+              "en": "experienced",
+              "de": "erlebt"
+            },
+            "experienced_drug_unsure": {
+              "en": "experienced, drug only suspected",
+              "de": "erlebt, Arzneimittel nur vermutet"
+            },
+            "unclear_if_happened": {
+              "en": "unclear whether it happened",
+              "de": "unklar, ob es auftrat"
+            },
+            "feared_or_asked": {
+              "en": "feared or asked about",
+              "de": "befürchtet oder erfragt"
+            },
+            "conditional": {
+              "en": "only under a condition",
+              "de": "nur unter einer Bedingung"
+            },
+            "denied": {
+              "en": "denied",
+              "de": "verneint"
+            }
+          }
+        }
+      }
+    },
+    {
+      "section": "network",
+      "block": {
+        "v": 1,
+        "node": "text",
+        "text": {
+          "en": "A line joins a drug and an event reported together more often than expected. It does not show that the drug causes the event. At most 300 drugs and events are drawn, those of the pairs with the highest lower limit first.",
+          "de": "Eine Linie verbindet ein Arzneimittel und ein Ereignis, die häufiger als erwartet gemeinsam berichtet werden. Sie zeigt nicht, dass das Arzneimittel das Ereignis verursacht. Gezeichnet werden höchstens 300 Arzneimittel und Ereignisse, zuerst die der Paare mit der höchsten unteren Grenze."
+        }
+      }
+    },
+    {
+      "section": "network",
+      "block": {
+        "v": 1,
+        "node": "network",
+        "title": {
+          "en": "Drugs and events above expected",
+          "de": "Arzneimittel und Ereignisse über Erwartung"
+        },
+        "binding": {
+          "v": 1,
+          "source": {
+            "kind": "table",
+            "id": "connections"
+          },
+          "columns": [
+            "source_id",
+            "source_label",
+            "source_type",
+            "target_id",
+            "target_label",
+            "target_type",
+            "ror_low",
+            "nodes_total"
+          ],
+          "sort": [
+            {
+              "by": "ror_low",
+              "desc": true
+            },
+            {
+              "by": "source_id"
+            },
+            {
+              "by": "target_id"
+            }
+          ]
+        },
+        "encode": {
+          "source": "source_id",
+          "source_label": "source_label",
+          "source_type": "source_type",
+          "target": "target_id",
+          "target_label": "target_label",
+          "target_type": "target_type",
+          "total": "nodes_total"
+        }
+      }
+    },
+    {
+      "section": "reports",
+      "block": {
+        "v": 1,
+        "node": "text",
+        "text": {
+          "en": "These are the reports the pairs are counted from: each text that ties a drug to an event of a counted kind, with the pairs it ties. The drug and event names in the criteria do not narrow this list.",
+          "de": "Das sind die Meldungen, aus denen die Paare gezählt werden: jeder Text, der ein Arzneimittel mit einem Ereignis einer gezählten Art verbindet, mit den Paaren, die er verbindet. Die Namen aus den Kriterien schränken diese Liste nicht ein."
+        }
+      }
+    },
+    {
+      "section": "reports",
+      "block": {
+        "v": 1,
+        "node": "table",
+        "title": {
+          "en": "Counted reports",
+          "de": "Gezählte Meldungen"
+        },
+        "binding": {
+          "v": 1,
+          "source": {
+            "kind": "table",
+            "id": "counted_reports"
+          },
+          "columns": [
+            "text_id",
+            "pairs",
+            "text"
+          ],
+          "sort": [
+            {
+              "by": "text_id"
+            }
+          ],
+          "limit": 5000
+        },
+        "labels": {
+          "text_id": {
+            "en": "Report",
+            "de": "Meldung"
+          },
+          "pairs": {
+            "en": "Tied pairs",
+            "de": "Verbundene Paare"
+          },
+          "text": {
+            "en": "Text",
+            "de": "Text"
+          }
+        }
+      }
+    }
+  ]
+}

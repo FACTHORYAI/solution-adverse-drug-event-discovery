@@ -1,7 +1,7 @@
 [project]
 name = "adverse_drug_event_discovery"
-version = "0.1.0"
-description = "Find adverse drug events and the drugs they follow in conversational text, and analyse them as tables in Facthory."
+version = "0.4.0"
+description = "Find which drugs and adverse events are reported together in short texts more often than expected, as tables in Facthory."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.12"

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Drugs and adverse events of one text",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["drugs", "events"],
+  "properties": {
+    "drugs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {"name": {"type": "string", "pattern": "\\S"}}
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "assertion", "drugs"],
+        "properties": {
+          "name": {"type": "string", "pattern": "\\S"},
+          "assertion": {
+            "enum": [
+              "experienced",
+              "experienced_drug_unsure",
+              "unclear_if_happened",
+              "feared_or_asked",
+              "conditional",
+              "denied"
+            ]
+          },
+          "drugs": {"type": "array", "items": {"type": "string", "pattern": "\\S"}}
+        }
+      }
+    }
+  }
+}

@@ -1,29 +1,41 @@
 # Adverse Drug Event Discovery
 
-Find adverse drug events and the drugs they follow in conversational text.
+This solution reads short texts about medicines, such as forum posts and call notes, and shows which drugs and adverse events are reported together more often than expected.
 
-## Start here
+## What it answers
 
-1. Look at the sample tables in `data/sample` (synthetic): `ade_events` holds conversational texts (`text_id`, `text`) with their ADE label, and `ade_classification`, `entities`, `assertions`, `relations` hold what the extraction jobs produce, each row with the `text_id` of its text. `graph_nodes` and `graph_edges` are the graph built from them.
-2. Read `entities`: every row is one ADE or DRUG mention with its confidence; `assertions` says whether each ADE mention is Present, Absent, Possible, Hypothetical, Conditional or Someone_else; `relations` links ADE-DRUG pairs (relation "1" when the text ties them together).
-3. Read `graph_nodes` and `graph_edges`: every edge is one fact — `Drug -> ADE` (`HAS_ADVERSE_EVENT`) for a linked pair, or `ADE -> status` (`ASSERTION`) for an assertion. Each fact names the text it came from and the text span.
-4. Ask an analysis question and run its job:
+Is an adverse event reported with a drug more often than with all other drugs? And did someone experience the event, or was it only feared, unclear or denied? The app lists each drug and event with its reporting odds ratio (ROR), shows the four counts behind it, and shows texts with the drug and the event marked.
 
-| Question | Job |
-| --- | --- |
-| Which drugs and ADEs are mentioned most? | `most_common_entities` |
-| Which ADEs are mentioned most, leaving out those the text denies? | `asserted_ade_frequency` |
-| Which drug and ADE are talked about together? | `drug_ade_pairs` |
-| Which drug-ADE pairs are directly linked? | `linked_drug_ade_pairs` |
-| Does this text report an ADE? | `classify_ade` |
-| Show me the drugs and ADEs as a graph | `build_knowledge_graph` |
+## How the ratio is counted
 
-Named measures for the classifier, the assertion statuses and the graph's linked pairs live in `metrics/`.
+- A pair is counted once for each text that ties its drug to its event. A text that ties two pairs counts once for each. A text that names a drug and an event without tying them counts nothing for that pair.
+- Experienced events count, whether the writer or another person had them. An event that happened while the drug is only suspected counts too, unless you leave it out. Unclear, feared, asked-about and conditional events count only when you choose them. Denied events never count.
+- For a drug and an event, the counted pairs are divided into four: this pair (a), this drug with another event (b), this event with another drug (c), and all other pairs (d). Each drug's counts are so compared with those of all other drugs.
+- The ROR is (a × d) divided by (b × c). 1 means no difference.
+- Its 95 % confidence interval is computed on the logarithm of the ratio. It is the range of ratios the counts allow. “Above expected” means that the whole interval is above 1.
+- Where one of the four counts is 0, 0.5 is added to each, and the table marks the pair with “Zero cell”. Such a ratio is unstable.
+- A pair tied by fewer texts than the minimum, 3 by default, has no ratio.
+- The interval takes the counted pairs as independent; where one text ties several, it is somewhat too narrow. Many pairs are tested at once, so some stand above expected by chance.
+- The method is described in Rothman, Lanes and Sacks, Pharmacoepidemiology and Drug Safety 13 (2004), 519–523.
 
-## Notes
+## What it runs on
 
-- The sample data is synthetic; real conversations never enter this project.
-- The four extraction jobs need a text model behind `adverse_drug_event_discovery.text.interface`; a recorded stand-in exists for tests and demos. The graph and analysis jobs run without any model.
-- Co-occurrence is not causation, and no disproportionality statistics are included: `drug_ade_pairs` counts texts that mention a drug and an ADE together, `linked_drug_ade_pairs` counts linked pairs.
-- The predicted flags in `ade_classification` are invented to exercise the metrics.
-- Results are for research and pharmacovigilance analytics, not clinical decisions.
+It reads the texts, and the drugs and events taken from them beforehand, each with its place in the text. The sample texts are invented. The pairs that stand out in them were put there on purpose, so they say nothing about any medicine.
+
+## Using your own data
+
+The app reads three tables. Load them in the data catalog from a file, or use a source your administrator connected, then choose them under **Data** on the app's page.
+
+- **Texts:** one row per text, with an id and the text.
+- **Events:** one row per event a text mentions and drug it ties the event to, with the id of the text, the place in it, and how the event is reported: experienced, experienced with the drug only suspected, unclear, feared or asked about, under a condition, or denied.
+- **Drugs:** one row per place a text names a drug, with the id of the text.
+
+A text-extraction step your organisation runs reads the events and drugs out of the texts. This app does not do that itself. A missing column, or a value that cannot be read, stops the app before it runs, and it says which column. If your columns are named differently, ask the agent to run the app on your tables: it proposes which column is which, and you accept that before anything runs.
+
+## Limits
+
+- That a drug and an event are reported together is no proof that the drug caused the event.
+- A ratio from reports says nothing about how often an event happens among people who take a drug.
+- Names are compared as written, ignoring letter case, extra spaces and the kind of dash. A brand name and its generic name are counted apart, as are two words for the same event.
+- The results depend on how well the drugs, events and ties were read from the texts.
+- The results are for research and analysis, not for clinical decisions.
