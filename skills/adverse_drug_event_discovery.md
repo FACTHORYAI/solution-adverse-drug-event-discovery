@@ -68,7 +68,7 @@ When the member asks to use their own data, first say what the solution needs an
 
 The offsets are the place in the text in characters, counted from 0, the end not included.
 
-`assertion` holds one of six words: `experienced`, `experienced_drug_unsure`, `unclear_if_happened`, `feared_or_asked`, `conditional`, `denied`. A row with another word is counted in no ratio, and nothing stops the run. A mapping changes names and types, never a table's words. So read this column before you propose anything. If it holds other words, say so and stop: whoever makes the table has to write these six.
+`assertion` holds one of six words: "experienced", "experienced_drug_unsure", "unclear_if_happened", "feared_or_asked", "conditional", "denied". A row with another word is counted in no ratio, and nothing stops the run. A mapping changes names and types, never a table's words. So read this column before you propose anything. If it holds other words, say so and stop: whoever makes the table has to write these six.
 
 Facthory does not extract `event_mentions` or `drug_mentions` from the texts: the member brings them ready-made. Tables are loaded in the data catalog from a file (CSV, Parquet or a workbook), or come from a source an administrator connected.
 
