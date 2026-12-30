@@ -9,9 +9,9 @@
 
 Find which drugs and adverse events are reported together in short texts more often than expected, and whether each event was experienced or only mentioned.
 
-![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue) ![Runs on Facthory](https://img.shields.io/badge/runs%20on-Facthory-1f6feb) ![Status: install coming](https://img.shields.io/badge/status-install%20coming-lightgrey)
+![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue) ![Runs on Facthory](https://img.shields.io/badge/runs%20on-Facthory-1f6feb) ![Status: on request](https://img.shields.io/badge/status-on%20request-1f6feb)
 
-> **Install coming.** This is a Facthory solution: its data, analysis code, agent skill and starting pages load into a Facthory workspace as a ready project. Installing from this page is not available yet; this repository is being prepared for it.
+> **Ready in Facthory, on request.** This is a Facthory solution: its data, analysis code, agent skill and starting pages load into a Facthory workspace as a ready project. We switch it on for an organization on request: [book a demo](https://facthory.com/resource/request-a-demo/). It cannot be installed from this page.
 
 ## What it answers
 
@@ -149,7 +149,7 @@ The results are written to `output/`. The extraction job additionally takes `--m
 - **The ratios are crude.** No adjustment, no correction for looking at many pairs, and no time dimension: the texts carry no date.
 - **Numbers in a column do not have equal decimals.** The app's tables write 32.4 beside 27.24; the format has no number style for a table.
 - **The Dockerfile has not been built or verified.**
-- **Installing into Facthory is not available yet.**
+- **There is no install from this repository.** Facthory switches the solution on for an organization on request.
 
 ## Not for clinical use
 
