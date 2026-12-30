@@ -11,7 +11,7 @@ Find which drugs and adverse events are reported together in short texts more of
 
 ![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue) ![Runs on Facthory](https://img.shields.io/badge/runs%20on-Facthory-1f6feb) ![Status: on request](https://img.shields.io/badge/status-on%20request-1f6feb)
 
-> **Ready in Facthory, on request.** This is a Facthory solution: its data, analysis code, agent skill and starting pages load into a Facthory workspace as a ready project. We switch it on for an organization on request: [book a demo](https://facthory.com/resource/request-a-demo/). It cannot be installed from this page.
+> **Ready in Facthory, on request.** This is a Facthory solution: its data, analysis code, agent skill and starting pages load into a Facthory workspace as a ready project. We switch it on for an organization on request: [book a demo](https://facthory.com/resource/request-a-demo/). It cannot be installed from this page. In Facthory it works on medicines and events already taken from your texts; it does not read raw notes.
 
 ## What it answers
 
